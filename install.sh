@@ -167,12 +167,13 @@ index_current() {
   python3 - "$index" "$here" <<'PY' >/dev/null 2>&1
 import json, os, sys
 sys.path.insert(0, os.path.join(sys.argv[2], "lib"))
-from omaweb import stylus
+from omaweb import stylus, util
 try:
     data = json.load(open(sys.argv[1]))
 except Exception:
     raise SystemExit(1)
 raise SystemExit(0 if data.get("version") == 2
+                 and data.get("omaweb") == util.VERSION
                  and (data.get("extension") or {}).get("id") == stylus.ASSET_ID else 1)
 PY
 }

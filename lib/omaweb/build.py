@@ -254,6 +254,7 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
 
     index = {
         "version": 2,
+        "omaweb": util.VERSION,
         "generatedAt": _now(),
         "theme": {
             "name": theme["name"],

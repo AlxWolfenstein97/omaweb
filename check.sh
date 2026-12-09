@@ -170,7 +170,7 @@ import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 asset = pathlib.Path(sys.argv[2])
 sys.path.insert(0, str(pathlib.Path(sys.argv[3]) / "lib"))
-from omaweb import config, darkreader, palette, stylus
+from omaweb import config, darkreader, palette, stylus, util
 
 index = json.loads((root / "index.json").read_text())
 export = json.loads((root / "stylus" / "omaweb.json").read_text())
@@ -183,6 +183,7 @@ def check(cond, label):
         raise SystemExit(1)
 
 check(index["version"] == 2, "index version")
+check(index.get("omaweb") == util.VERSION, "index records the OmaWeb version")
 check(index["theme"]["mode"] == "dark", "theme is dark")
 check(index["counts"]["compiled"] >= 120, f"compiled {index['counts']['compiled']} styles")
 check(index["counts"]["errors"] == 0, "no compile errors")
