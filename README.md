@@ -82,6 +82,12 @@ No remote debugging, no profile patching, no custom styling engine. OmaWeb does
 not paint sites that no style covers; Dark Reader is the optional separate
 install for that.
 
+**WhatsApp Web is deliberately not themed.** Omarchy ships a signed WhatsApp
+Slim extension that already makes WhatsApp Web follow the system theme and
+collapses its chat list in narrow windows. OmaWeb skips the Catppuccin WhatsApp
+style and tells Dark Reader to leave `web.whatsapp.com` alone, so the two do not
+fight over the chat surface. This is a hard exclusion, not a toggle.
+
 ## Requirements
 
 - Omarchy (any theme with `colors.toml`)
@@ -140,7 +146,10 @@ The installer:
    path. A stock Omarchy flags file already lists `copy-url`, `yt-dlp` and
    `whatsapp-slim`; those stay, and Omarchy's later migrations can still append
    to the same line. `unwire` deletes a file only when our path was the only
-   meaningful content left.
+   meaningful content left. Google Chrome is wired through Omarchy's
+   `chrome-flags.conf` (the file its wrapper reads), not a guessed
+   `google-chrome-flags.conf`; an old guessed file from earlier OmaWeb builds is
+   migrated and removed automatically.
 3. arms the `theme-set.d` hook so every `omarchy theme set` recompiles the CSS
    (or pass `--with-theme-hook` / `--yes`; `--no-theme-hook` removes it),
 4. compiles the bundle and writes the CSS into the asset extension,

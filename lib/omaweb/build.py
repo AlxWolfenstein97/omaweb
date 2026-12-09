@@ -79,9 +79,15 @@ def _compile_catalog(styles: list[dict[str, Any]], *, theme: dict[str, Any],
 
     results: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
+    skipped: list[dict[str, str]] = []
     done = 0
 
+    from . import exclusions, lessc  # local import keeps the build graph flat
+
     def task(entry: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
+        reason = exclusions.reason_for_entry(entry, extract_blocks=lessc.extract_blocks)
+        if reason:
+            return None, lessc.SKIP_PREFIX + reason
         return lessc.build_style(
             entry, lessc=lessc_bin, lib_path=lib_path, palette_less=palette_text,
             out_root=cache, workdir=work, timeout=timeout,
@@ -98,6 +104,8 @@ def _compile_catalog(styles: list[dict[str, Any]], *, theme: dict[str, Any],
             done += 1
             if built:
                 results.append(built)
+            elif error and error.startswith(lessc.SKIP_PREFIX):
+                skipped.append({"id": entry["id"], "reason": error[len(lessc.SKIP_PREFIX):]})
             else:
                 errors.append({"id": entry["id"], "error": error or "unknown error"})
             if not quiet and (done % 20 == 0 or done == len(styles)):
@@ -105,11 +113,13 @@ def _compile_catalog(styles: list[dict[str, Any]], *, theme: dict[str, Any],
 
     results.sort(key=lambda item: item["id"])
     errors.sort(key=lambda item: item["id"])
+    skipped.sort(key=lambda item: item["id"])
     catalog = {
         "generatedAt": _now(),
         "theme": {"name": theme["name"], "mode": theme["mode"]},
         "styles": results,
         "errors": errors,
+        "skipped": skipped,
     }
     util.write_json(cache / "catalog.json", catalog)
     util.atomic_write(cache / ".ok", _now() + "\n")
@@ -261,11 +271,13 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
         "compileKey": compile_key,
         "styles": index_styles,
         "errors": catalog.get("errors") or [],
+        "skipped": catalog.get("skipped") or [],
     }
     index["counts"] = {
         "total": len(index_styles),
         "enabled": sum(1 for s in index_styles if s["enabled"]),
         "compiled": len(catalog.get("styles") or []),
+        "skipped": len(index["skipped"]),
         "errors": len(index["errors"]),
     }
 
@@ -287,13 +299,17 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
         "stylusExport": str(export_path),
         "counts": index["counts"],
         "errors": index["errors"],
+        "skipped": index["skipped"],
     }
     util.write_json(util.state_dir() / "state.json", state)
 
     if not quiet:
         counts = index["counts"]
-        print(f"omaweb: {counts['enabled']}/{counts['total']} styles enabled, "
-              f"{counts['errors']} compile errors")
+        summary = (f"omaweb: {counts['enabled']}/{counts['total']} styles enabled, "
+                   f"{counts['errors']} compile errors")
+        if counts.get("skipped"):
+            summary += f", {counts['skipped']} skipped"
+        print(summary)
         if counts["errors"]:
             for err in index["errors"][:8]:
                 print(f"omaweb:   {err['id']}: {err['error'].splitlines()[0][:180]}")

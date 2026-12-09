@@ -185,6 +185,14 @@ def check(cond, label):
 check(index["version"] == 2, "index version")
 check(index["theme"]["mode"] == "dark", "theme is dark")
 check(index["counts"]["compiled"] >= 120, f"compiled {index['counts']['compiled']} styles")
+check(index["counts"]["errors"] == 0, "no compile errors")
+check(index["counts"]["skipped"] >= 1, f"skipped {index['counts']['skipped']} styles")
+check(any(item["id"] == "stylus" for item in index["skipped"]),
+      "extension-only stylus style is skipped, not an error")
+check(any(item["id"] == "whatsapp-web" for item in index["skipped"]),
+      "WhatsApp Web style is hard-excluded")
+check(not any(s["id"] == "whatsapp-web" for s in index["styles"]),
+      "WhatsApp Web has no compiled style")
 check(len(index["styles"]) >= 120, "styles in index")
 check(index["baseUrl"] == f"chrome-extension://{stylus.ASSET_ID}", "index uses the asset extension")
 check(index["extension"]["id"] == stylus.ASSET_ID, "index records the asset id")
@@ -229,6 +237,8 @@ check(dr["theme"]["styleSystemControls"] is True,
 check(dr["detectDarkTheme"] is True, "darkreader: native dark sites are detected")
 check("claude.ai" not in dr["disabledFor"],
       "darkreader: a disabled style is not disabled")
+check("web.whatsapp.com" in dr["disabledFor"],
+      "darkreader: WhatsApp Web stays with WhatsApp Slim")
 check(any(p.startswith("/") and "github.com" in p for p in dr["disabledFor"]),
       "darkreader: regexp matches are carried over")
 check(darkreader.site_patterns([{"type": "domain", "value": "*.example.com"}])
@@ -477,6 +487,38 @@ if [[ $(grep -c '^--load-extension=' "$XDG_CONFIG_HOME/chromium-flags.conf") == 
 else
   bad "wire duplicated the load-extension line"
 fi
+
+note "chrome flag file"
+# Omarchy's Google Chrome wrapper reads chrome-flags.conf, not a file named
+# after the binary.  Older OmaWeb builds wrote google-chrome-flags.conf; that
+# file is inert, so wire must move the path into the real file and drop it.
+cat >"$XDG_CONFIG_HOME/chrome-flags.conf" <<EOF
+# Omarchy defaults
+--ozone-platform=wayland
+--load-extension=/usr/share/omarchy/default/chromium/extensions/copy-url
+EOF
+cat >"$XDG_CONFIG_HOME/google-chrome-flags.conf" <<EOF
+--load-extension=$asset
+EOF
+"$bin" browser wire --browser chrome >/dev/null || bad "wire chrome"
+grep -qF "$asset" "$XDG_CONFIG_HOME/chrome-flags.conf" \
+  && ok "chrome extension is wired into chrome-flags.conf" \
+  || bad "chrome extension missing from chrome-flags.conf"
+grep -qF "/usr/share/omarchy/default/chromium/extensions/copy-url" \
+  "$XDG_CONFIG_HOME/chrome-flags.conf" \
+  && ok "chrome stock extension preserved" \
+  || bad "chrome stock extension lost"
+[[ ! -e $XDG_CONFIG_HOME/google-chrome-flags.conf ]] \
+  && ok "legacy google-chrome-flags.conf removed" \
+  || bad "legacy google-chrome-flags.conf left behind"
+"$bin" browser unwire --browser chrome >/dev/null || bad "unwire chrome"
+grep -qF "$asset" "$XDG_CONFIG_HOME/chrome-flags.conf" \
+  && bad "unwire left the chrome path" \
+  || ok "unwire removes the chrome path"
+grep -qF "/usr/share/omarchy/default/chromium/extensions/copy-url" \
+  "$XDG_CONFIG_HOME/chrome-flags.conf" \
+  && ok "unwire keeps the chrome stock extension" \
+  || bad "unwire removed the chrome stock extension"
 
 note "browser detection"
 fakebin="$tmp/fakebin"

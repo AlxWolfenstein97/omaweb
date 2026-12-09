@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import util
+from . import exclusions, util
 
 
 SETTINGS_NAME = "omaweb-darkreader.json"
@@ -210,6 +210,7 @@ def build_settings(index: dict[str, Any],
     mode = scheme.pop("mode")
     disabled = set(covered_patterns(index))
     disabled.update(user_patterns(cfg))
+    disabled.update(exclusions.disabled_patterns())
     return {
         "schemeVersion": SCHEME_VERSION,
         "enabled": True,

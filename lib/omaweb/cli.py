@@ -675,7 +675,8 @@ def cmd_status(args: argparse.Namespace) -> int:
     print(f"theme:   {theme.get('name') or 'unknown'} ({theme.get('mode') or '?'}){theme_note}")
     print(f"build:   {(index or {}).get('build') or 'none'}")
     print(f"styles:  {counts.get('enabled', 0)}/{counts.get('total', 0)} enabled, "
-          f"{counts.get('errors', 0)} compile error(s)")
+          f"{counts.get('errors', 0)} compile error(s), "
+          f"{counts.get('skipped', 0)} skipped")
     print(f"extension: {ext_base or 'missing — run: omaweb apply'} "
           f"(asset id {stylus.ASSET_ID})")
     if web:

@@ -26,6 +26,10 @@ from . import util
 
 
 _MOZ = "@-moz-document"
+SKIP_PREFIX = "skipped: "
+_EXTENSION_ONLY_RE = re.compile(
+    r"@-moz-document[^{]*\b(?:moz|chrome)-extension://", re.I
+)
 _IMPORT_RE = re.compile(
     r"@import\s+(?:\([^)]*\)\s*)?(?:url\()?['\"]"
     r"https?://userstyles\.catppuccin\.com/lib/(?:std/v1|lib)\.less"
@@ -582,6 +586,11 @@ def build_style(entry: dict[str, Any], *, lessc: str, lib_path: Path, palette_le
     blocks, global_css = extract_blocks(css)
     usable = [b for b in blocks if b["matches"]]
     if not usable:
+        # Catppuccin ships a style for the Stylus settings UI itself. Its only
+        # selectors are moz-/chrome-extension pages, which Chromium never lets
+        # one extension style for another, so it has no web surface here.
+        if _EXTENSION_ONLY_RE.search(css):
+            return None, SKIP_PREFIX + "extension-page style (not applicable to web pages)"
         return None, "compiled CSS has no supported @-moz-document selectors"
 
     (out_root / "s" / sid).mkdir(parents=True, exist_ok=True)

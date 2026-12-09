@@ -16,11 +16,18 @@ from . import util
 
 FLAG_FILES = {
     "chromium": "chromium-flags.conf",
-    "chrome": "google-chrome-flags.conf",
+    "chrome": "chrome-flags.conf",
     "brave": "brave-flags.conf",
     "brave-origin": "brave-origin-flags.conf",
     "edge": "microsoft-edge-flags.conf",
     "vivaldi": "vivaldi-stable.conf",
+}
+
+# Older OmaWeb builds guessed Google Chrome's flag file name from the binary
+# (google-chrome-flags.conf).  Omarchy's Chrome wrapper reads chrome-flags.conf,
+# so the guessed file was inert; keep reading it to migrate the extension out.
+LEGACY_FLAG_FILES = {
+    "chrome": ("google-chrome-flags.conf",),
 }
 
 BINARIES = {
@@ -144,6 +151,36 @@ def _load_lines(path: Path) -> list[str]:
         return []
 
 
+def _legacy_paths(browser: str) -> list[Path]:
+    return [flags_dir() / name for name in LEGACY_FLAG_FILES.get(browser, ())]
+
+
+def _extension_lines(lines: list[str]) -> tuple[list[str], list[str]]:
+    extensions: list[str] = []
+    other: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("--load-extension="):
+            extensions.extend(_split_extensions(stripped[len("--load-extension="):]))
+        else:
+            other.append(line)
+    return extensions, other
+
+
+def _only_our_flag(lines: list[str], extension: Path) -> bool:
+    meaningful = [ln for ln in lines if ln.strip() and not ln.lstrip().startswith("#")]
+    if not meaningful:
+        return True
+    for line in meaningful:
+        stripped = line.strip()
+        if not stripped.startswith("--load-extension="):
+            return False
+        paths = _split_extensions(stripped[len("--load-extension="):])
+        if any(Path(x).expanduser().resolve() != extension for x in paths):
+            return False
+    return True
+
+
 def _write_lines(path: Path, lines: list[str], *, created: bool) -> None:
     text = "\n".join(lines).rstrip("\n") + "\n"
     util.atomic_write(path, text)
@@ -161,14 +198,16 @@ def wire(extension: Path, browsers: list[str] | None = None, *, dry_run: bool = 
         path = flag_path(browser)
         existed = path.exists()
         lines = _load_lines(path)
-        extensions: list[str] = []
-        other: list[str] = []
-        for line in lines:
-            stripped = line.strip()
-            if stripped.startswith("--load-extension="):
-                extensions.extend(_split_extensions(stripped[len("--load-extension="):]))
-            else:
-                other.append(line)
+        extensions, other = _extension_lines(lines)
+        legacy_cleanup: list[Path] = []
+        for legacy in _legacy_paths(browser):
+            legacy_lines = _load_lines(legacy)
+            if not legacy_lines:
+                continue
+            legacy_ext, _legacy_other = _extension_lines(legacy_lines)
+            extensions.extend(legacy_ext)
+            if _only_our_flag(legacy_lines, extension):
+                legacy_cleanup.append(legacy)
         before = list(extensions)
         if str(extension) not in extensions:
             extensions.append(str(extension))
@@ -176,16 +215,21 @@ def wire(extension: Path, browsers: list[str] | None = None, *, dry_run: bool = 
         new_lines = list(other)
         if extensions:
             new_lines.append("--load-extension=" + ",".join(extensions))
-        if new_lines == lines and existed:
+        if new_lines == lines and existed and not legacy_cleanup:
             results.append({"browser": browser, "path": str(path), "changed": False,
                             "created": False, "extensions": extensions})
             continue
         if not dry_run:
             _write_lines(path, new_lines, created=not existed)
+            for legacy in legacy_cleanup:
+                try:
+                    legacy.unlink()
+                except OSError:
+                    pass
         results.append({
             "browser": browser,
             "path": str(path),
-            "changed": before != extensions or not existed,
+            "changed": before != extensions or not existed or bool(legacy_cleanup),
             "created": not existed,
             "extensions": extensions,
         })
@@ -197,35 +241,36 @@ def unwire(extension: Path, browsers: list[str] | None = None, *, dry_run: bool 
     results: list[dict[str, Any]] = []
     for browser in browsers or detect() or ["chromium"]:
         path = flag_path(browser)
-        if not path.exists():
-            continue
-        lines = _load_lines(path)
-        extensions: list[str] = []
-        other: list[str] = []
-        for line in lines:
-            stripped = line.strip()
-            if stripped.startswith("--load-extension="):
-                extensions.extend(_split_extensions(stripped[len("--load-extension="):]))
-            else:
-                other.append(line)
-        kept = [x for x in extensions if Path(x).expanduser().resolve() != extension]
-        changed = len(kept) != len(extensions)
-        if not changed:
+        paths = [path, *_legacy_paths(browser)]
+        changed_any = False
+        kept: list[str] = []
+        for candidate in paths:
+            if not candidate.exists():
+                continue
+            lines = _load_lines(candidate)
+            extensions, other = _extension_lines(lines)
+            kept = [x for x in extensions if Path(x).expanduser().resolve() != extension]
+            changed = len(kept) != len(extensions)
+            changed_any = changed_any or changed
+            if not changed:
+                continue
+            new_lines = list(other)
+            if kept:
+                new_lines.append("--load-extension=" + ",".join(kept))
+            if not dry_run:
+                meaningful = [ln for ln in new_lines
+                              if ln.strip() and not ln.lstrip().startswith("#")]
+                if meaningful:
+                    _write_lines(candidate, new_lines, created=False)
+                else:
+                    # The file only existed for our flag; remove it.
+                    try:
+                        candidate.unlink()
+                    except OSError:
+                        pass
+        if not changed_any:
             results.append({"browser": browser, "path": str(path), "changed": False})
             continue
-        new_lines = list(other)
-        if kept:
-            new_lines.append("--load-extension=" + ",".join(kept))
-        if not dry_run:
-            meaningful = [ln for ln in new_lines if ln.strip() and not ln.lstrip().startswith("#")]
-            if meaningful:
-                _write_lines(path, new_lines, created=False)
-            else:
-                # The file only existed for our flag; remove it.
-                try:
-                    path.unlink()
-                except OSError:
-                    pass
         results.append({"browser": browser, "path": str(path), "changed": True,
                         "remaining": kept})
     return results
@@ -265,12 +310,14 @@ def status(extension: Path | None = None) -> list[dict[str, Any]]:
     for browser in FLAG_FILES:
         path = flag_path(browser)
         wired = False
-        if path.exists() and resolved is not None:
-            for line in _load_lines(path):
-                if line.strip().startswith("--load-extension="):
-                    if any(Path(x).expanduser().resolve() == resolved
-                           for x in _split_extensions(line.strip()[len("--load-extension="):])):
-                        wired = True
+        if resolved is not None:
+            for candidate in [path, *_legacy_paths(browser)]:
+                for line in _load_lines(candidate):
+                    if line.strip().startswith("--load-extension="):
+                        if any(Path(x).expanduser().resolve() == resolved
+                               for x in _split_extensions(
+                                   line.strip()[len("--load-extension="):])):
+                            wired = True
         profile = str(flags_dir() / stylus.PROFILE_DIRS[browser])
         state = profile_states.get(profile) or {
             "loaded": False, "active": False, "profile": None,
