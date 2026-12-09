@@ -1,0 +1,9 @@
+#!/bin/bash
+# OmaWeb post-update hook — run by Omarchy after `omarchy update`.
+# Checks for a newer Catppuccin userstyles bundle at most once a week and
+# rebuilds when upstream changed. Quiet and non-fatal: never fails an update.
+# omaweb:managed-hook
+PLUGIN="${OMAWEB_PLUGIN_DIR:-$HOME/.config/omarchy/plugins/io.github.alxwolfenstein97.omaweb}"
+[[ -f $PLUGIN/bin/omaweb ]] || exit 0
+python3 "$PLUGIN/bin/omaweb" refresh --if-older 7 --quiet >/dev/null 2>&1 || true
+exit 0

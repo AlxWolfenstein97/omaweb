@@ -2,10 +2,10 @@
 # OmaWeb theme-set hook — run by Omarchy at the end of every theme switch.
 # Quiet and non-fatal: never abort the theme switch.
 #
-# Recompiles the Catppuccin bundle for the new palette and rewrites the CSS
-# inside the OmaWeb asset extension.  The shim URL is stable
-# (chrome-extension://…/s/…), so this is the *only* thing a theme switch
-# needs; no browser re-import, no restart.
+# Recompiles the Catppuccin bundle for the new palette. The OmaWeb extension's
+# native host sees the new index and open tabs repaint; no reload, no restart.
+# Also refreshes the Dark Reader settings file and, when Dark Reader is
+# installed and its colors changed, says so once.
 
 set -uo pipefail
 
@@ -23,10 +23,10 @@ rm -f "$ERR" 2>/dev/null || true
 # --no-fetch keeps a theme switch off the network; run `omaweb fetch` (or the
 # installer) when you want a newer Catppuccin bundle.
 if command -v python3 >/dev/null 2>&1; then
-  out=$(python3 "$APPLY" apply --quiet --no-fetch 2>&1)
+  out=$(python3 "$APPLY" sync 2>&1)
 else
   [[ -x $APPLY ]] || exit 0
-  out=$("$APPLY" apply --quiet --no-fetch 2>&1)
+  out=$("$APPLY" sync 2>&1)
 fi
 status=$?
 

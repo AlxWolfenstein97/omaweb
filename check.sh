@@ -1,8 +1,7 @@
 #!/bin/bash
 #
-# Hermetic self-check.  Uses throwaway XDG directories, a fake theme and a fake
-# store-installed Stylus, so it never reads or writes the user's real OmaWeb
-# state.  Safe to run from a checkout or from the installed plugin directory.
+# Hermetic self-check.  Uses throwaway XDG directories and a fake theme, so it
+# never reads or writes the user's real OmaWeb state or browser policy.  Safe to run from a checkout or from the installed plugin directory.
 #
 set -euo pipefail
 
@@ -47,19 +46,19 @@ export OMAWEB_THEME_DIR="$tmp/theme"
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME" \
          "$XDG_CACHE_HOME/omarchy/omaweb/bundle" "$OMAWEB_THEME_DIR"
 
-asset="$XDG_DATA_HOME/omaweb/extension"
-
-# A fake store-installed Stylus.  OmaWeb must not patch it; it only has to find
-# it and point the shims at the separate asset extension.
-store="$XDG_CONFIG_HOME/chromium/Default/Extensions/clngdbkpkpeebahjckkjfobafhncgmne/2.4.17"
-mkdir -p "$store"
-cat >"$store/manifest.json" <<'JSON'
-{
-  "manifest_version": 3,
-  "name": "Stylus",
-  "version": "2.4.17"
+# served <style-id>: exit 0 when the native host would hand CSS for that style
+# to the extension (enabled in the index, compiled CSS present).
+served() {
+  python3 - "$here" "$1" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1] + "/lib")
+from omaweb.host import Index
+index = Index()
+index.load()
+files = [b["file"] for b in index.blocks if b["file"].split("/")[1] == sys.argv[2]]
+raise SystemExit(0 if files and any(index.css(f).strip() for f in files) else 1)
+PY
 }
-JSON
 
 # Prefer the user's cached Catppuccin bundle; only hit the network if absent.
 if [[ -f $HOME/.cache/omarchy/omaweb/bundle/import.json ]]; then
@@ -104,7 +103,7 @@ JSON
 note "compile and publish"
 if "$bin" apply --no-fetch --quiet; then ok "apply"; else bad "apply"; fi
 if [[ -f $XDG_DATA_HOME/omaweb/index.json ]]; then ok "index.json"; else bad "index.json missing"; fi
-if [[ -d $asset/s ]]; then ok "asset extension web dir"; else bad "asset extension web dir missing"; fi
+if served github; then ok "host serves compiled css"; else bad "host serves no css for github"; fi
 
 note "less guard"
 python3 - "$here" "$XDG_CACHE_HOME/omarchy/omaweb/bundle/import.json" <<'PY' || fail=1
@@ -165,17 +164,16 @@ PY
 # One explicit opt-out gives the asset checks a disabled file to inspect.
 "$bin" disable claude --quiet >/dev/null 2>&1 || true
 
-python3 - "$XDG_DATA_HOME/omaweb" "$asset" "$here" <<'PY' || fail=1
+python3 - "$XDG_DATA_HOME/omaweb" "$here" <<'PY' || fail=1
 import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
-asset = pathlib.Path(sys.argv[2])
-sys.path.insert(0, str(pathlib.Path(sys.argv[3]) / "lib"))
-from omaweb import config, darkreader, palette, stylus, util
+sys.path.insert(0, str(pathlib.Path(sys.argv[2]) / "lib"))
+from omaweb import config, darkreader, palette, util
+from omaweb.host import Index
 
 index = json.loads((root / "index.json").read_text())
-export = json.loads((root / "stylus" / "omaweb.json").read_text())
-manifest = json.loads((asset / "manifest.json").read_text())
-web = asset
+host = Index()
+host.load()
 
 def check(cond, label):
     print(("  ok   " if cond else "  FAIL ") + label)
@@ -195,20 +193,11 @@ check(any(item["id"] == "whatsapp-web" for item in index["skipped"]),
 check(not any(s["id"] == "whatsapp-web" for s in index["styles"]),
       "WhatsApp Web has no compiled style")
 check(len(index["styles"]) >= 120, "styles in index")
-check(index["baseUrl"] == f"chrome-extension://{stylus.ASSET_ID}", "index uses the asset extension")
-check(index["extension"]["id"] == stylus.ASSET_ID, "index records the asset id")
-check(manifest.get("key"), "asset manifest pins a key")
-check(not manifest.get("permissions"), "asset manifest has no permissions")
-check(not manifest.get("content_scripts"), "asset manifest has no content scripts")
-check(any("s/*" in (e.get("resources") or [])
-          for e in manifest.get("web_accessible_resources") or []),
-      "asset manifest exposes s/*")
-check(all(s["enabled"] for s in export), "all Stylus shims enabled")
-check(all(f"chrome-extension://{stylus.ASSET_ID}/" in (s["sections"][0].get("code") or "")
-          for s in export), "every shim imports from the asset extension")
-check((web / "s" / "github" / "0.css").read_text().strip(), "enabled style has css")
-check((web / "s" / "claude" / "0.css").read_text().strip() == "",
-      "disabled style is an empty file")
+check(pathlib.Path(index["cssRoot"]).is_dir(), "index points the host at the compiled css")
+check(host.css("s/github/0.css").strip(), "host serves an enabled style's css")
+check("s/claude/0.css" not in host.files, "host leaves a disabled style out of the index")
+check(host.css("s/claude/0.css") == "", "host refuses css outside its index")
+check(host.css("../../index.json") == "", "host refuses paths outside the build")
 
 check(config.normalize({"probe": {"urls": {}}, "extraSites": []})
       == {"version": 1, "theme": "auto", "overrides": {},
@@ -265,14 +254,6 @@ check(dr_path.exists(), "darkreader: canonical settings written")
 check(json.loads(dr_path.read_text())["theme"]["mode"] == 1,
       "darkreader: canonical settings parse")
 
-state = stylus.import_state()
-check(state["known"] and state["imported"] is False, "import state starts empty")
-db = (pathlib.Path(stylus.profile_roots()[0]) / "Default" / "IndexedDB"
-      / f"chrome-extension_{stylus.STORE_ID}_0.indexeddb.leveldb")
-db.mkdir(parents=True, exist_ok=True)
-(db / "000003.log").write_bytes(b"junk" + stylus.SHIM_PREFIX.encode("latin-1") + b"junk")
-state = stylus.import_state()
-check(state["imported"] and state["count"] == 1, "import state detects imported shims")
 PY
 
 note "dark reader export"
@@ -427,7 +408,7 @@ if "$bin" status --json >"$tmp/status.json"; then
   if python3 - "$tmp/status.json" <<'PY'; then
 import json, sys
 d = json.load(open(sys.argv[1]))
-sys.exit(0 if d["darkreader"]["unthemed"] == [] and d["stylus"]["installed"] else 1)
+sys.exit(0 if d["darkreader"]["unthemed"] == [] and "browsers" in d["extension"] else 1)
 PY
     ok "status --json"
   else
@@ -439,18 +420,18 @@ fi
 
 note "live enable/disable"
 if "$bin" enable twitter --quiet; then ok "enable"; else bad "enable"; fi
-if [[ -s $asset/s/twitter/0.css ]]; then ok "enabled style now has css"; else bad "enable did not rewrite the file"; fi
+if served twitter; then ok "enabled style now has css"; else bad "enable did not rewrite the file"; fi
 "$bin" disable twitter --quiet || true
-if [[ ! -s $asset/s/twitter/0.css ]]; then ok "disable empties the file"; else bad "disable did not empty the file"; fi
+if ! served twitter; then ok "disable empties the file"; else bad "disable did not empty the file"; fi
 cp "$XDG_CONFIG_HOME/omaweb/config.json" "$tmp/config-before-all.json"
 if "$bin" enable --all --quiet; then ok "enable --all"; else bad "enable --all"; fi
-if [[ -s $asset/s/chatgpt/0.css ]]; then
+if served chatgpt; then
   ok "enable --all includes a login-walled style"
 else
   bad "enable --all missed a login-walled style"
 fi
 if "$bin" disable --all --quiet; then ok "disable --all"; else bad "disable --all"; fi
-if [[ ! -s $asset/s/chatgpt/0.css ]]; then
+if ! served chatgpt; then
   ok "disable --all empties login-walled styles"
 else
   bad "disable --all left a login-walled style painted"
@@ -458,150 +439,106 @@ fi
 cp "$tmp/config-before-all.json" "$XDG_CONFIG_HOME/omaweb/config.json"
 "$bin" apply --no-fetch --quiet >/dev/null 2>&1 || true
 
-note "browser wiring"
-cat >"$XDG_CONFIG_HOME/chromium-flags.conf" <<EOF
-# Omarchy defaults
---ozone-platform=wayland
---password-store=gnome-libsecret
---load-extension=/opt/other-extension
---no-default-browser-check
-EOF
-if "$bin" browser wire >/dev/null; then ok "wire asset extension"; else bad "wire asset extension"; fi
-if grep -qF "$asset" "$XDG_CONFIG_HOME/chromium-flags.conf"; then
-  ok "asset extension is wired"
-else
-  bad "asset extension not wired"
-fi
-if grep -qF "/opt/other-extension" "$XDG_CONFIG_HOME/chromium-flags.conf"; then
-  ok "unrelated extension preserved"
-else
-  bad "unrelated extension lost"
-fi
-if grep -qx -- '--ozone-platform=wayland' "$XDG_CONFIG_HOME/chromium-flags.conf" \
-    && grep -qx -- '# Omarchy defaults' "$XDG_CONFIG_HOME/chromium-flags.conf"; then
-  ok "unrelated flags and comments preserved"
-else
-  bad "wire rewrote unrelated lines"
-fi
-if [[ $(grep -c '^--load-extension=' "$XDG_CONFIG_HOME/chromium-flags.conf") == 1 ]]; then
-  ok "extension list stays on one line"
-else
-  bad "wire duplicated the load-extension line"
-fi
+note "native host protocol"
+python3 - "$here" "$XDG_DATA_HOME/omaweb/index.json" <<'PY' || fail=1
+import json, os, struct, subprocess, sys, time
+here, index_path = sys.argv[1], sys.argv[2]
 
-note "chrome flag file"
-# Omarchy's Google Chrome wrapper reads chrome-flags.conf, not a file named
-# after the binary.  Older OmaWeb builds wrote google-chrome-flags.conf; that
-# file is inert, so wire must move the path into the real file and drop it.
-cat >"$XDG_CONFIG_HOME/chrome-flags.conf" <<EOF
-# Omarchy defaults
---ozone-platform=wayland
---load-extension=/usr/share/omarchy/default/chromium/extensions/copy-url
-EOF
-cat >"$XDG_CONFIG_HOME/google-chrome-flags.conf" <<EOF
---load-extension=$asset
-EOF
-"$bin" browser wire --browser chrome >/dev/null || bad "wire chrome"
-grep -qF "$asset" "$XDG_CONFIG_HOME/chrome-flags.conf" \
-  && ok "chrome extension is wired into chrome-flags.conf" \
-  || bad "chrome extension missing from chrome-flags.conf"
-grep -qF "/usr/share/omarchy/default/chromium/extensions/copy-url" \
-  "$XDG_CONFIG_HOME/chrome-flags.conf" \
-  && ok "chrome stock extension preserved" \
-  || bad "chrome stock extension lost"
-[[ ! -e $XDG_CONFIG_HOME/google-chrome-flags.conf ]] \
-  && ok "legacy google-chrome-flags.conf removed" \
-  || bad "legacy google-chrome-flags.conf left behind"
-"$bin" browser unwire --browser chrome >/dev/null || bad "unwire chrome"
-grep -qF "$asset" "$XDG_CONFIG_HOME/chrome-flags.conf" \
-  && bad "unwire left the chrome path" \
-  || ok "unwire removes the chrome path"
-grep -qF "/usr/share/omarchy/default/chromium/extensions/copy-url" \
-  "$XDG_CONFIG_HOME/chrome-flags.conf" \
-  && ok "unwire keeps the chrome stock extension" \
-  || bad "unwire removed the chrome stock extension"
+def check(cond, label):
+    print(("  ok   " if cond else "  FAIL ") + label)
+    if not cond:
+        raise SystemExit(1)
 
-note "browser detection"
-fakebin="$tmp/fakebin"
-mkdir -p "$fakebin"
-for name in brave-origin vivaldi firefox; do
-  printf '#!/bin/sh\nexit 0\n' >"$fakebin/$name"
-  chmod +x "$fakebin/$name"
-done
-if PATH="$fakebin:$PATH" "$bin" browser detect --json >"$tmp/detect.json"; then
-  if python3 - "$tmp/detect.json" <<'PY'; then
-import json, sys
-d = json.load(open(sys.argv[1]))
-installed = set(d["installed"])
-sys.exit(0 if {"brave-origin", "vivaldi"} <= installed
-         and "firefox" in d["firefox"] else 1)
+def read(proc):
+    head = proc.stdout.read(4)
+    return json.loads(proc.stdout.read(struct.unpack("=I", head)[0]))
+
+def write(proc, msg):
+    data = json.dumps(msg).encode()
+    proc.stdin.write(struct.pack("=I", len(data)) + data)
+    proc.stdin.flush()
+
+proc = subprocess.Popen([sys.executable, os.path.join(here, "bin", "omaweb-host")],
+                        stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+try:
+    first = read(proc)
+    check(first["type"] == "index" and first["blocks"], "host opens with the style index")
+    write(proc, {"type": "css", "id": 7, "file": "s/wikipedia/0.css"})
+    parts = []
+    while True:
+        msg = read(proc)
+        check(msg["type"] == "css" and msg["id"] == 7, "css answer carries the request id")
+        parts.append(msg["css"])
+        if msg["last"]:
+            break
+    check(len("".join(parts)) > 100000 and len(parts) > 1,
+          f"large css arrives in {len(parts)} chunks under the 1 MiB message cap")
+    write(proc, {"type": "css", "id": 8, "file": "../../../etc/passwd"})
+    check(read(proc)["css"] == "", "host refuses a path outside the index")
+    data = json.load(open(index_path))
+    data["generatedAt"] = "rebuilt"
+    json.dump(data, open(index_path, "w"))
+    os.utime(index_path, (time.time() + 5, time.time() + 5))
+    again = read(proc)
+    check(again["type"] == "index" and again["gen"] != first["gen"],
+          "a rebuilt index is pushed to the extension (live repaint)")
+finally:
+    proc.kill()
 PY
-    ok "detect finds brave origin, vivaldi and firefox"
-  else
-    bad "detect missed a browser"
-  fi
-else
-  bad "browser detect"
-fi
+"$bin" apply --no-fetch --quiet >/dev/null 2>&1 || true
 
-note "whole chromium family"
-if "$bin" browser wire --browser brave-origin --browser vivaldi >/dev/null; then
-  ok "wire brave origin and vivaldi"
-else
-  bad "wire brave origin and vivaldi"
-fi
-for flag in brave-origin-flags.conf vivaldi-stable.conf; do
-  if grep -qF "$asset" "$XDG_CONFIG_HOME/$flag"; then
-    ok "$flag points at the asset extension"
-  else
-    bad "$flag missing the asset extension"
-  fi
-done
-if "$bin" browser unwire --browser brave-origin --browser vivaldi >/dev/null; then
-  ok "unwire brave origin and vivaldi"
-else
-  bad "unwire brave origin and vivaldi"
-fi
-if ! grep -qF "$asset" "$XDG_CONFIG_HOME/vivaldi-stable.conf" 2>/dev/null; then
-  ok "unwire removes only the OmaWeb path"
-else
-  bad "unwire left the OmaWeb path"
-fi
+note "extension install pieces"
+python3 - "$here" <<'PY' || fail=1
+import json, sys
+sys.path.insert(0, sys.argv[1] + "/lib")
+from omaweb import browser, webext
 
-note "manual load (chrome://extensions)"
-mkdir -p "$XDG_CONFIG_HOME/chromium/Default"
-cat >"$XDG_CONFIG_HOME/chromium/Default/Preferences" <<JSON
-{"extensions":{"settings":{"jgbhmbaknbcdkcblgalphnnhjjfbnplj":{"path":"$asset","disable_reasons":[]}}}}
-JSON
-if "$bin" browser status --json | python3 -c '
-import json, sys
-rows = json.load(sys.stdin)
-c = next(r for r in rows if r["browser"] == "chromium")
-sys.exit(0 if c["loaded"] and c["active"] and c["wired"] else 1)
-'; then ok "profile load detected"; else bad "profile load not detected"; fi
-"$bin" browser unwire >/dev/null || true
-if ! grep -qF "$asset" "$XDG_CONFIG_HOME/chromium-flags.conf" \
-    && grep -qx -- '--ozone-platform=wayland' "$XDG_CONFIG_HOME/chromium-flags.conf"; then
-  ok "unwire keeps the rest of the file"
+def check(cond, label):
+    print(("  ok   " if cond else "  FAIL ") + label)
+    if not cond:
+        raise SystemExit(1)
+
+webext.ensure_key()
+ext = webext.extension_id()
+check(len(ext) == 32 and set(ext) <= set("abcdefghijklmnop"), "per-machine extension id")
+check(webext.key_path().stat().st_mode & 0o077 == 0, "signing key is private (0600)")
+policy = json.loads(webext.policy_json())
+check(policy == {"ExtensionInstallForcelist": [f"{ext};file://{webext.updates_path()}"]},
+      "policy uses ExtensionInstallForcelist, not Omarchy's ExtensionSettings")
+written = webext.install_hosts(["chrome", "chromium"])
+check(len(written) == 2, "host registered for chrome and chromium")
+host = json.loads(open(written[0]).read())
+check(host["allowed_origins"] == [f"chrome-extension://{ext}/"], "host only answers OmaWeb")
+check(host["path"].endswith("bin/omaweb-host"), "host path points at the plugin")
+check(webext.install_hosts(["chrome", "chromium"]) == [], "host registration is idempotent")
+manifest = json.load(open(webext.source_dir() / "manifest.json"))
+check(set(manifest["permissions"]) == {"nativeMessaging", "scripting", "webNavigation"},
+      "extension asks only for messaging, scripting and navigation events")
+check(not manifest.get("content_scripts"), "extension has no content scripts")
+check(len(webext.remove_hosts()) == 2, "host registrations are removed")
+PY
+
+note "1.0 flag removal"
+legacy="$XDG_DATA_HOME/omaweb/extension"
+printf -- '--ozone-platform=wayland\n--load-extension=/opt/other,%s\n' "$legacy" >"$XDG_CONFIG_HOME/chrome-flags.conf"
+printf -- '--load-extension=%s\n' "$legacy" >"$XDG_CONFIG_HOME/google-chrome-flags.conf"
+python3 - "$here" "$legacy" <<'PY' || fail=1
+import sys, pathlib
+sys.path.insert(0, sys.argv[1] + "/lib")
+from omaweb import browser
+browser.unwire(pathlib.Path(sys.argv[2]), list(browser.FLAG_FILES))
+PY
+if grep -q -- '--load-extension=/opt/other$' "$XDG_CONFIG_HOME/chrome-flags.conf" \
+   && ! grep -q omaweb "$XDG_CONFIG_HOME/chrome-flags.conf" \
+   && grep -q -- '--ozone-platform=wayland' "$XDG_CONFIG_HOME/chrome-flags.conf"; then
+  ok "old flag removed, other flags and extensions kept"
 else
-  bad "unwire damaged the rest of the file"
+  bad "old flag removal touched the wrong lines: $(cat "$XDG_CONFIG_HOME/chrome-flags.conf")"
 fi
-if [[ -f $XDG_STATE_HOME/omarchy/omaweb/no-wire ]]; then
-  ok "unwire remembers manual mode"
+if [[ ! -e $XDG_CONFIG_HOME/google-chrome-flags.conf ]]; then
+  ok "inert google-chrome-flags.conf holding only our flag is removed"
 else
-  bad "unwire did not remember manual mode"
-fi
-if "$bin" browser status --json | python3 -c '
-import json, sys
-rows = json.load(sys.stdin)
-c = next(r for r in rows if r["browser"] == "chromium")
-sys.exit(0 if c["loaded"] and not c["wired"] else 1)
-'; then ok "loaded by hand needs no flags"; else bad "manual load still requires flags"; fi
-if "$bin" browser wire >/dev/null; then ok "wire after unwire"; else bad "wire after unwire"; fi
-if [[ ! -f $XDG_STATE_HOME/omarchy/omaweb/no-wire ]]; then
-  ok "wire clears manual mode"
-else
-  bad "wire kept manual mode"
+  bad "google-chrome-flags.conf left behind"
 fi
 
 note "bundle scan"
@@ -646,12 +583,12 @@ note "theme switch"
 sed -i 's/^mode = "dark"/mode = "light"/; s/^background = .*/background = "#eff1f5"/; s/^foreground = .*/foreground = "#4c4f69"/' \
   "$OMAWEB_THEME_DIR/colors.toml"
 if OMAWEB_THEME_NAME="omaweb-check-light" "$bin" apply --no-fetch --quiet; then ok "apply (light)"; else bad "apply (light)"; fi
-python3 - "$XDG_DATA_HOME/omaweb" "$asset" "$here" <<'PY' || fail=1
+python3 - "$XDG_DATA_HOME/omaweb" "$here" <<'PY' || fail=1
 import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
-asset = pathlib.Path(sys.argv[2])
-sys.path.insert(0, str(pathlib.Path(sys.argv[3]) / "lib"))
+sys.path.insert(0, str(pathlib.Path(sys.argv[2]) / "lib"))
 from omaweb import darkreader
+from omaweb.host import Index
 index = json.loads((root / "index.json").read_text())
 
 def check(cond, label):
@@ -660,8 +597,9 @@ def check(cond, label):
         raise SystemExit(1)
 
 check(index["theme"]["mode"] == "light", "theme is light")
-check((asset / "s" / "github" / "0.css").read_text().strip(),
-      "enabled style still has css")
+host = Index()
+host.load()
+check(host.css("s/github/0.css").strip(), "enabled style still has css")
 dr = darkreader.build_settings(index)
 check(dr["theme"]["mode"] == 0, "darkreader: light theme -> light mode")
 check(dr["theme"]["lightSchemeBackgroundColor"] == index["theme"]["roles"]["base"],
@@ -693,12 +631,11 @@ magenta = "#ebbcba"
 TOML
 before_build="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["build"])' "$XDG_DATA_HOME/omaweb/index.json")"
 if "$bin" theme use omaweb-check-alt --quiet; then ok "theme use"; else bad "theme use"; fi
-python3 - "$XDG_DATA_HOME/omaweb" "$XDG_CONFIG_HOME/omaweb/config.json" "$before_build" "$asset" <<'PY' || fail=1
+python3 - "$XDG_DATA_HOME/omaweb" "$XDG_CONFIG_HOME/omaweb/config.json" "$before_build" <<'PY' || fail=1
 import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 cfg = json.loads(pathlib.Path(sys.argv[2]).read_text())
 index = json.loads((root / "index.json").read_text())
-theme = json.loads((pathlib.Path(sys.argv[4]) / "theme.json").read_text())
 
 def check(cond, label):
     print(("  ok   " if cond else "  FAIL ") + label)
@@ -708,7 +645,7 @@ def check(cond, label):
 check(cfg["theme"] == "omaweb-check-alt", "config pins the override")
 check(index["theme"]["name"] == "omaweb-check-alt", "index names the override")
 check(index["theme"]["mode"] == "dark", "override keeps its own mode")
-check(theme["roles"]["base"] == "#191724", "override palette is used")
+check(index["theme"]["roles"]["base"] == "#191724", "override palette is used")
 check(index["build"] != sys.argv[3], "override invalidates the build cache")
 PY
 if "$bin" theme show --json | python3 -c '

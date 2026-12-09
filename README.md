@@ -1,46 +1,41 @@
 # OmaWeb
 
 **Omarchy themes your browser. OmaWeb reshapes the official Catppuccin
-userstyles bundle to the active theme and hands it to the normal Stylus
-extension — no forked styles, no custom engine, no local server.**
+userstyles bundle to the active theme and paints it with a small extension of
+its own. Theme switches repaint open tabs live: no import, no reload.**
 
 ![OmaWeb on Hackerman — catppuccin/userstyles, crates.io, Hacker News and Wikipedia](preview.png)
 
 Stock Catppuccin userstyles are beautiful, but they are *Catppuccin*: a fixed
-palette chosen by hand and frozen there. Your desktop is
-Hackerman neon, Tokyo Night blue or Catppuccin Latte cream; your browser is
-still pastel. OmaWeb closes that gap.
+palette chosen by hand. Your desktop is Hackerman neon, Tokyo Night blue or
+Catppuccin Latte cream; your browser is still pastel. OmaWeb closes that gap.
 
 It compiles the official [Catppuccin userstyles](https://github.com/catppuccin/userstyles)
-bundle against your active Omarchy `colors.toml` and writes the CSS into a tiny
-**asset extension** of its own: a manifest plus CSS files, with no permissions
-and no scripts. The signed [Stylus](https://github.com/openstyles/stylus) from
-the Chrome Web Store stays the userstyle manager. Stylus keeps doing what it is
-good at (matching URLs, per-site toggles); OmaWeb only supplies colour.
+bundle against your active Omarchy `colors.toml`. A small OmaWeb extension
+injects the result into matching pages. It is force-installed the same way
+Omarchy installs its own browser extensions, through the browser's policy
+directory, so it works in Google Chrome as well as Chromium, Brave and Edge.
 
-Sites that no Catppuccin style covers stay exactly as the site ships them.
-For those pages there is an optional Dark Reader export: OmaWeb generates a
-settings file from the active theme, but Dark Reader itself is a separate
-store install because its settings import cannot be automated. That is the same
-manual step as importing the Stylus shims; both are documented below.
+Sites that no Catppuccin style covers stay as the site ships them. For those
+there is an optional Dark Reader settings file generated from the same theme.
 
 ## What you get
 
-- **The whole Catppuccin userstyle set**, reshaped to *your* palette — 135
+- **The whole Catppuccin userstyle set**, reshaped to *your* palette: 135
   styles covering GitHub, Wikipedia, Hacker News, YouTube, Reddit, ChatGPT,
   Gmail, docs.rs, crates.io, MDN, Go, PyPI, search engines and more.
-- **Theme switches without re-importing.** The shim URL never changes; OmaWeb
-  rewrites the extension files and Chromium re-reads them on the next page
-  load. No Stylus re-import, no browser restart.
-- **Live per-style toggles.** `omaweb disable <id>` writes an empty file; the
-  change applies on the next page load. Every style is on by default,
-  including the login-walled ones.
+- **Live theme switches.** `omarchy theme set` rebuilds the CSS and every open
+  tab repaints within a second or two. Nothing to import, nothing to reload.
+- **Live per-style toggles.** `omaweb disable <id>` and `omaweb enable <id>`
+  repaint open tabs the same way. Every style is on by default, including the
+  login-walled ones.
 - **Theme mixing, like the other Oma plugins.** Pin the browser to any
   installed theme while the desktop stays where it is: `omaweb theme use
-  tokyo-night` — the same move as `omahud set`, `omacursor set` or `omavt set`.
-- **An optional Dark Reader bridge.** One JSON import colours every site
-  Catppuccin does not cover, in the same palette — and OmaWeb knows which sites
-  to leave to Stylus.
+  tokyo-night`, the same move as `omahud set`, `omacursor set` or `omavt set`.
+- **Fresh styles without effort.** After `omarchy update`, OmaWeb checks for a
+  newer Catppuccin bundle at most once a week and rebuilds when it changed.
+- **An optional Dark Reader bridge** for sites Catppuccin does not cover, in
+  the same palette, and told which sites to leave to OmaWeb.
 - **A portable state bundle.** Config only, no credentials.
 
 ![OmaWeb on Tokyo Night — docs.rs, go.dev, PyPI and MDN](preview-tokyo-night.png)
@@ -49,185 +44,109 @@ manual step as importing the Stylus shims; both are documented below.
 
 ## How it works
 
-```
-Omarchy theme switch
-        │
-        ▼
-omaweb apply ── lessc + theme palette ──► ~/.local/share/omaweb/extension/
-        │                                       │
-        │                                       │  chrome-extension://…/s/github/0.css
-        │                                       ▼
-        │                              Stylus shim styles (imported once)
-        │
-        └── darkreader export ──► ~/Downloads/omaweb-darkreader.json
-                                       │
-                                       ▼
-                              Dark Reader → Import Settings
-```
+There are three pieces.
 
-The shim styles are tiny `@import` wrappers. Chromium loads the imported CSS
-from the asset extension, so no local server, loopback permission, certificate
-or browser-wide network flag is involved. It works on HTTPS pages and under
-strict CSP because Stylus injects the stylesheet as an extension, not as page
-markup.
+First, `omaweb apply` downloads the Catppuccin `import.json` bundle once,
+compiles every style with `lessc` against the theme palette, and writes the CSS
+plus an `index.json` (which style matches which URLs) to
+`~/.local/share/omaweb/`. The theme-set hook runs this on every theme switch.
 
-Two consequences worth knowing:
+Second, a native messaging host (`bin/omaweb-host`, a short Python script) is
+started by the browser when the extension asks for it. It sends the extension
+the style index, serves CSS for the files in that index and nothing else, and
+watches `index.json`: when a rebuild rewrites it, the host tells the extension.
 
-- **Theme switches need no re-import.** `omaweb apply` rewrites the files in
-  the extension; Chromium re-reads them on the next page load.
-- **Enable/disable is live.** Every shim is enabled in Stylus, but a disabled
-  style is written as an empty CSS file.
+Third, the OmaWeb extension (`extension/` in this repository, under 200 lines
+of JavaScript) matches each page against the index the way Stylus does, and
+injects the CSS as an author stylesheet with `chrome.scripting.insertCSS`. When
+the host reports a new index, the extension swaps the stylesheet in every open
+tab. That is the live repaint.
 
-No remote debugging, no profile patching, no custom styling engine. OmaWeb does
-not paint sites that no style covers; Dark Reader is the optional separate
-install for that.
+The extension is packed and signed on your machine with a key that never leaves
+it (`~/.local/share/omaweb/webext/key.pem`), so its id is per-machine. The
+policy file points the browser at a local `updates.xml`; the browser installs
+the extension on its next start, and installs a newer pack on a later start
+after an OmaWeb update.
 
-**WhatsApp Web is deliberately not themed.** Omarchy ships a signed WhatsApp
-Slim extension that already makes WhatsApp Web follow the system theme and
-collapses its chat list in narrow windows. OmaWeb skips the Catppuccin WhatsApp
-style and tells Dark Reader to leave `web.whatsapp.com` alone, so the two do not
-fight over the chat surface. This is a hard exclusion, not a toggle.
+**WhatsApp Web is deliberately not themed.** Omarchy ships a WhatsApp Slim
+extension that already makes WhatsApp Web follow the system theme. OmaWeb
+skips the Catppuccin WhatsApp style and tells Dark Reader to leave
+`web.whatsapp.com` alone. This is a hard exclusion, not a toggle.
 
 ## Requirements
 
 - Omarchy (any theme with `colors.toml`)
 - Python 3.9+
-- `lessc` (`npm install --prefix ~/.local/share/omaweb/less less@4` — the
-  installer does this)
-- Chromium, Chrome, Brave, Brave Origin, Edge or Vivaldi
-- [Stylus](https://chromewebstore.google.com/detail/stylus/clngdbkpkpeebahjckkjfobafhncgmne)
-  from the Chrome Web Store (the manager; OmaWeb never modifies it)
+- `lessc`. The installer puts it under `~/.local/share/omaweb/less` with npm,
+  and installs npm first if it is missing.
+- Google Chrome, Chromium, Brave, Brave Origin or Edge. Vivaldi works if you
+  load the packed extension by hand; it has no known policy directory.
+- sudo once, to write the browser policy file into `/etc`.
 - optionally, [Dark Reader](https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh)
-  for sites that no style covers — a separate store install, not part of
-  `install.sh` (see below)
+  for sites no style covers.
 
 OmaWeb supports the Chromium family only. Firefox, Zen and LibreWolf refuse
-unsigned extensions, so the automatic half of the design cannot exist there,
-and Omarchy does not theme their outer shell either. The installer detects them
-and explains that instead of pretending to support them.
+unsigned extensions, and Omarchy does not theme their outer shell either. The
+installer detects them and says so.
 
-OmaWeb creates one small extension of its own at
-`~/.local/share/omaweb/extension`: a manifest plus generated CSS, with **no
-permissions, no content scripts and no JavaScript**. Its id is pinned by a
-public `key`, so the shim URLs are stable across machines.
+Stylus is no longer needed. OmaWeb 1.0 used it as the injector, through an
+unpacked helper loaded with `--load-extension`; Google Chrome stopped honoring
+that flag in version 137. If you installed 1.0, the installer removes the old
+flag and folder. Your Stylus install is yours and stays; you can delete its
+`OmaWeb · …` styles, which no longer do anything.
 
-> **Chromium will call the asset extension "Unpacked".** That is expected: its
-> CSS is rewritten on every theme switch. The store copy of Stylus stays a
-> normal, auto-updating install.
+## Install
 
-## Marketplace consent (theme-set hook)
-
-Installing the plugin only drops the code. The theme-set hook edits your
-Omarchy config, so it stays **opt-in**.
-
-From the Omarchy marketplace, install OmaWeb and answer the installer's prompt
-in the same terminal. Or run it yourself:
+Installing the plugin from the Omarchy marketplace only drops the code. Run the
+installer in a terminal (it asks before arming the hooks):
 
 ```bash
-# from the plugin directory
-./install.sh
+~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaweb/install.sh
 ```
 
-Interactive `./install.sh` asks before arming the hook. `--yes` means "I
-consent — arm everything this plugin supports, skip Y/n":
+`--yes` arms everything without asking. The installer:
 
-```bash
-~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaweb/install.sh --yes
-```
-
-The installer:
-
-1. installs `lessc` under `~/.local/share/omaweb/less` if needed,
-2. detects the Chromium-family browsers you run and adds the OmaWeb asset
-   extension to the existing `--load-extension=` line in each browser's flags
-   file (`chromium-flags.conf`, `brave-flags.conf`, `vivaldi-stable.conf`, …),
-   preserving every other entry. This is line surgery, not a managed block:
-   OmaWeb keeps all other lines as they are and only adds or removes its own
-   path. A stock Omarchy flags file already lists `copy-url`, `yt-dlp` and
-   `whatsapp-slim`; those stay, and Omarchy's later migrations can still append
-   to the same line. `unwire` deletes a file only when our path was the only
-   meaningful content left. Google Chrome is wired through Omarchy's
-   `chrome-flags.conf` (the file its wrapper reads), not a guessed
-   `google-chrome-flags.conf`; an old guessed file from earlier OmaWeb builds is
-   migrated and removed automatically.
-3. arms the `theme-set.d` hook so every `omarchy theme set` recompiles the CSS
-   (or pass `--with-theme-hook` / `--yes`; `--no-theme-hook` removes it),
-4. compiles the bundle and writes the CSS into the asset extension,
+1. installs `lessc` if needed;
+2. arms two hooks: `theme-set.d/omaweb` rebuilds on every theme switch, and
+   `post-update.d/omaweb` checks for a newer Catppuccin bundle after `omarchy
+   update` when the last check is over a week old (`--no-theme-hook` removes
+   both);
+3. compiles the bundle for the current theme;
+4. runs `omaweb browser install`: packs the extension, registers the native
+   host for each Chromium-family browser config folder, and writes
+   `omaweb.json` into each browser's managed policy directory with sudo;
 5. links `omaweb` into `~/.local/bin`.
 
-If the default browser is Firefox-family and no Chromium-family browser is
-installed, the installer prints the reason and stops. If both are present, it
-wires the Chromium-family one and says plainly that the default browser stays
-unthemed.
+Then restart the browser once. `omaweb browser status` shows, per browser,
+whether the policy is current, the host is registered, and the extension is
+installed in the default profile.
 
-Then install **Stylus** once from the Chrome Web Store and import the shims:
-
-```bash
-omaweb stylus import --open
-```
-
-Pick `~/Downloads/omaweb-stylus.json` in **Manage → Import** (the picker hides
-`~/.local`, so a visible copy is written there). You can also drag the file
-onto the Stylus manager. You should see styles named `OmaWeb · …`, one per Catppuccin style.
-
-`omaweb stylus status` prints `import: not yet` until the shims are in Stylus,
-and `import: done` afterwards, so you do not have to guess whether the import
-took.
-
-> **Do not** enable Stylus's "use adopted stylesheets" option. Adopted
-> stylesheets cannot contain `@import`.
-
-The flag step is optional. `./install.sh --no-wire` leaves the browser flags
-files alone; load `~/.local/share/omaweb/extension` once via `chrome://extensions`
-→ **Developer mode** → **Load unpacked** instead. The choice is remembered
-(`~/.local/state/omarchy/omaweb/no-wire`), so the per-shell service does not
-quietly re-add the flag; `./install.sh --wire` or `omaweb browser wire`
-switches back. Because the manifest pins a `key`, the extension id is identical
-either way, so the shims keep working.
+The policy is a single `ExtensionInstallForcelist` entry, so it does not touch
+Omarchy's own `omarchy-extensions.json`. The browser shows OmaWeb as installed
+by your organization and does not let you disable it from the extensions page;
+use `omaweb disable --all` to stop painting, or the uninstaller to remove it.
+`--no-policy` skips the root step; load `~/.local/share/omaweb/webext/OmaWeb`
+by hand instead, with Developer mode and Load unpacked on the extensions page.
+Its manifest carries the same key, so the id matches the host registration.
 
 On a new box the CSS does not come from git. The repository holds the compiler
-and the adapters; `omaweb apply` (which the installer runs) downloads the
-Catppuccin `import.json` bundle into `~/.cache/omarchy/omaweb/bundle/`, compiles
-it with `lessc` for the active theme, and writes the result to
-`~/.local/share/omaweb/`. The asset extension and the Stylus export are then
-generated from that build. A cached bundle is reused offline.
+and the extension; the bundle is downloaded into
+`~/.cache/omarchy/omaweb/bundle/` and the build goes to `~/.local/share/omaweb/`.
+A cached bundle is reused offline, so a theme switch never needs the network.
 
-Newer Catppuccin bundles are **not** fetched automatically. `omaweb apply`
-only downloads when the cache is missing, so theme switches stay offline. To
-check and refresh by hand:
+To refresh the bundle by hand instead of waiting for the weekly check:
 
 ```bash
-omaweb scan                  # what changed upstream since the cached bundle
-omaweb fetch && omaweb apply # download the newer bundle and rebuild
+omaweb scan       # what changed upstream since the cached bundle
+omaweb refresh    # download a newer bundle if there is one, and rebuild
 ```
 
-`omaweb fetch` uses a conditional request (`If-None-Match` /
-`If-Modified-Since`), so it is cheap when the bundle has not changed and it
-reports `unchanged` instead of downloading 2.7 MB again. Nothing generated ever
-enters the repository, so theme and bundle changes create no commits.
+The download is conditional (`If-None-Match` / `If-Modified-Since`), so an
+unchanged bundle costs one small request. New styles, removed styles and fixes
+all land through the live repaint; nothing needs importing.
 
-An update does **not** normally need a Stylus re-import. The shim URLs are
-stable (`chrome-extension://…/s/<style>/<block>.css`) and `omaweb apply`
-rewrites the CSS behind them, so new colours, upstream fixes and your
-enable/disable choices land on the next page load. Re-import only when the
-*set* of styles changes — upstream adds a style, or a style gains or loses a
-block section. Run `omaweb stylus import` first (it refreshes the visible
-`~/Downloads/omaweb-stylus.json`) and import that copy, not an older one.
-
-Your `take`, `restore` and `unthemed` choices live in
-`~/.config/omaweb/config.json`, never in the Stylus export, so re-importing
-cannot undo them. Dark Reader is separate: when an update adds or removes
-styles, run `omaweb darkreader export` and import the new settings so its
-`disabledFor` list matches.
-
-Re-importing is a reconcile, not a duplicate merge: Stylus matches styles by
-name and updates them in place, so running it twice is harmless. There is no
-safe automated way to wipe only the OmaWeb shims — Stylus has no external API,
-and OmaWeb will not write its IndexedDB behind its back — but you do not need
-one. Stale shims for a style removed upstream are inert because their CSS file
-is gone. Ignore the import report's orphan list ("installed styles not in the
-backup"): it contains your own Stylus styles, and its Delete button would
-remove them too.
+Your enable, disable, `take`, `restore` and `unthemed` choices live in
+`~/.config/omaweb/config.json` and survive every rebuild.
 
 ## Dark Reader (separate, optional)
 
@@ -236,19 +155,14 @@ else: a full JS theming engine that handles shadow DOM and background images
 better than a page repaint. It is **not** installed by `install.sh` and is not
 part of the automatic theme hook, because Dark Reader keeps its settings in
 private extension storage and has no external control API. Its settings import
-is a manual step, exactly like the first Stylus import.
+is a manual step.
 
 ### Install Dark Reader
 
-Both extensions come from the Chrome Web Store: Stylus is the manager, Dark
-Reader is the fallback. The store is the consistent, up-to-date path. The Arch
-`stylus` package is the CSS preprocessor, not the browser extension, and
-`extra/dark-reader` trails the store release.
-
 Install
 [Dark Reader](https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh)
-normally. OmaWeb does not install or load it, and it does not add it to the
-browser flags.
+from the Chrome Web Store. OmaWeb does not install or modify it. The Arch
+`extra/dark-reader` package trails the store release.
 
 ### Generate and import the theme
 
@@ -283,14 +197,11 @@ The file contains:
 
 ### After a theme switch
 
-Dark Reader cannot watch Omarchy's theme. The theme hook still runs `omaweb
-apply` for the CSS; regenerate the Dark Reader file afterward:
-
-```bash
-omaweb darkreader export
-```
-
-Then import `~/Downloads/omaweb-darkreader.json` again. The import applies live
+Dark Reader cannot watch Omarchy's theme, and it has no policy or external
+settings API to push colors into. So the theme hook does the part that can be
+automated: it regenerates `~/Downloads/omaweb-darkreader.json` on every switch,
+and when Dark Reader is installed and its colors actually changed, it sends one
+desktop notification saying so. Import the file again when you see it. The import applies live
 and replaces Dark Reader's theme and site lists. This is the same model as
 Catppuccin's manual Dark Reader recipe, but the colours come from the live
 `colors.toml` instead of being copied by hand.
@@ -366,6 +277,8 @@ somewhere other than `~/Downloads`.
 ```
 omaweb apply [--force] [--no-fetch] [--quiet] [--jobs N] [--timeout S]
 omaweb fetch [--force] [--json] [--quiet]
+omaweb refresh [--if-older DAYS] [--quiet]
+omaweb sync [--no-notify]
 omaweb scan [--offline] [--json] [--quiet]
 omaweb status [--json]
 omaweb doctor [--json]
@@ -375,16 +288,18 @@ omaweb disable <style-id>... | --all
 omaweb reset   [--dry-run] [--yes] [--json] [--path FILE]
 omaweb match   <url> [--all]
 omaweb state   export [FILE] | import FILE [--replace]
-omaweb stylus  status|import [--open]|open|install
 omaweb darkreader export [--json] [--path FILE]
 omaweb darkreader take <site> [--json] [--path FILE]
 omaweb darkreader restore <site> [--json] [--path FILE]
 omaweb darkreader unthemed <site> [--remove] [--json] [--path FILE]
 omaweb darkreader list [--json]
-omaweb browser detect|status|wire|unwire
+omaweb browser detect|status [--json]
+omaweb browser install [--no-policy] [--quiet] | remove [--keep-files]
 omaweb theme   show|list|use <name>|auto
 ```
 
+`omaweb sync` is what the theme hook runs: rebuild, then refresh the Dark
+Reader file. `omaweb refresh` is what the post-update hook runs.
 `omaweb` with no arguments prints the current state. `omaweb match <url>` shows
 which enabled styles match a page, which is the quickest way to find the id to
 disable or hand to Dark Reader. Add `--all` to include disabled styles, marked
@@ -488,89 +403,89 @@ upstream looked like at one moment, so a fresh box runs `omaweb scan` instead.
 ## Limits, honestly
 
 - **Firefox, Zen and LibreWolf are out of scope.** They refuse unsigned
-  extensions, so OmaWeb cannot load its helper or its Stylus shims there, and
-  Omarchy does not theme their outer shell either. OmaWeb extends Omarchy's
-  theming; it does not reimplement it for a browser that blocks the mechanism.
-- **OmaWeb is CSS only.** A site that needs scripted theming, shadow DOM
-  surgery or a background-image rewrite is not worth a fragile local style.
-  Leave it to Dark Reader or the site's own dark mode.
-- **A theme switch does not update Dark Reader.** Regenerate and re-import the
-  settings file after a switch. There is no external API to push it.
-- **The asset extension is "Unpacked".** Chromium will warn about developer
-  mode. Its CSS is rewritten on every theme switch, so that is expected; the
-  store copy of Stylus stays a normal install.
+  extensions, and Omarchy does not theme their outer shell either.
+- **The extension is policy-installed.** The browser labels it as managed by
+  your organization. That is the mechanism Omarchy uses for its own extensions
+  in Google Chrome; it is the only way to install a non-store extension there.
+- **A new OmaWeb version reaches the browser on its next start.** CSS and
+  theme changes are live; only a change to the extension code itself waits for
+  a restart.
+- **OmaWeb is CSS only.** A site that needs scripted theming is left to Dark
+  Reader or the site's own dark mode.
+- **A theme switch does not update Dark Reader by itself.** OmaWeb rewrites the
+  file and notifies you; the import is yours.
 - **Login walls are enabled like everything else.** A public login page can
   look half-painted; disable that style or hand it to Dark Reader.
-- **Catppuccin styles are upstream.** When a site breaks its own style, the fix
-  comes from the Catppuccin bundle. `omaweb fetch` picks up a newer bundle;
-  OmaWeb does not patch individual styles.
-- **Some Catppuccin styles compile to nothing useful.** One style currently
-  produces no supported `@-moz-document` selectors; `omaweb status` counts it
-  as a compile error and the rest of the set is unaffected.
+- **Catppuccin styles are upstream.** When a site breaks its style, the fix
+  comes from the Catppuccin bundle. OmaWeb does not patch individual styles.
+- **Some styles are skipped.** The Stylus manager's own style and WhatsApp Web
+  have no use here; `omaweb status` counts them as skipped.
 
 ## Troubleshooting
 
-Start with:
+Start with `omaweb doctor`. It checks Python, `lessc`, the theme, the cached
+bundle, the build, the packed extension, each browser's policy and host, and
+the config.
 
-```bash
-omaweb doctor
-```
+Common cases:
 
-It checks Python, `lessc`, the theme, the cached bundle, the build, the asset
-extension, Stylus, the import state, the browser wiring and the config.
+- Pages are unstyled after install: restart the browser once, then run `omaweb
+  browser status`. If the policy reads `missing` or `outdated`, run `omaweb
+  browser install`.
+- In Chrome, `chrome://policy` lists `ExtensionInstallForcelist` with the
+  OmaWeb id when the policy is in place.
+- Theme changed but tabs did not: run `omaweb apply`; the tabs repaint when it
+  finishes. If they still do not, run `omaweb browser status` and check that
+  the host is registered.
+- `omaweb` not found: re-run the installer, or add `~/.local/bin` to `PATH`.
+- Dark Reader ignores the import: run `omaweb darkreader export` and import the
+  visible copy in `~/Downloads`.
+- A covered site looks broken: `omaweb darkreader take <site>`. To give it back
+  to Catppuccin: `omaweb darkreader restore <site>`.
+- You lost track of takes and opt-outs: `omaweb reset --dry-run`, then `omaweb
+  reset`.
+- A style is broken upstream: `omaweb disable <id>` until the next refresh.
 
-| Symptom | Fix |
-| --- | --- |
-| Pages are unstyled | `omaweb stylus status`; if `import: not yet`, run `omaweb stylus import --open` |
-| Theme changed, pages did not | `omaweb apply`, then reload the page |
-| Chrome says the extension is unpacked | Expected; the asset extension is regenerated on every theme switch |
-| `omaweb` not found | Re-run `./install.sh`, or add `~/.local/bin` to `PATH` |
-| Extension not loaded | `omaweb browser wire` and restart the browser, or load `~/.local/share/omaweb/extension` by hand |
-| Default browser is Firefox/Zen/LibreWolf | Not supported — OmaWeb needs a Chromium-family browser (see [Limits](#limits-honestly)) |
-| Dark Reader ignores the import | Re-run `omaweb darkreader export` and import the visible copy in `~/Downloads` |
-| A covered site looks broken | `omaweb darkreader take <site>` |
-| Catppuccin should come back on a site | `omaweb darkreader restore <site>` |
-| You lost track of takes and opt-outs | `omaweb reset --dry-run`, then `omaweb reset` |
-| A raw page is better than either engine | `omaweb darkreader unthemed <site>` |
-| A style is broken upstream | `omaweb disable <id>` until the next `omaweb fetch` |
-
-`omaweb status` is the one-screen summary: theme, build hash, enabled count,
-extension id, Stylus import state and Dark Reader export.
+`omaweb status` is the one-screen summary: theme, styles, bundle age,
+extension id and per-browser state, and the Dark Reader export.
 
 ## Security
 
-- **No server, no port, no certificate.** The CSS is read through
-  `chrome-extension://`, so nothing listens on loopback.
-- **No permissions and no scripts.** The asset extension's manifest exposes
-  `s/*` and `theme.json` and declares nothing else.
+- **No server, no port, no certificate.** CSS travels from the native host to
+  the extension over the browser's native messaging pipe.
+- **The host answers only OmaWeb.** Its registration lists exactly one allowed
+  extension origin, and it serves only CSS files named in the current index,
+  inside the build folder. Any other path gets an empty answer.
+- **The signing key stays on this machine**, mode 0600. Nobody else can
+  publish an update to your OmaWeb extension id.
+- **Small permissions.** The extension asks for native messaging, scripting
+  and navigation events, plus host access to inject CSS. It has no content
+  scripts, no network requests and no storage.
+- **One root write.** `omaweb.json` in each browser's managed policy folder,
+  installed with sudo, removed by the uninstaller. Nothing else touches `/etc`.
 - **The bundle is data, not code.** The palette library is inlined into the
-  stylesheet instead of imported, so no LESS import ever survives to open a
-  nested parser. `lessc` is told to refuse `@plugin` where the compiler
-  supports it, and OmaWeb itself rejects `@plugin`, inline JavaScript,
-  file-reading functions (`data-uri()`, `image-size()`) and every import that
-  is not plain CSS. Those checks run against the raw stylesheet text rather
-  than a token stream, so a string or comment cannot hide one, and any import
-  that does not parse cleanly is refused. A replaced Catppuccin export can
-  change CSS; it cannot run Node code, reach a recursive parser, or embed local
+  stylesheet instead of imported, so no LESS import survives to open a nested
+  parser. OmaWeb rejects `@plugin`, inline JavaScript, file-reading functions
+  (`data-uri()`, `image-size()`) and every import that is not plain CSS, on the
+  raw stylesheet text, so a string or comment cannot hide one. A replaced
+  Catppuccin export can change CSS; it cannot run Node code or embed local
   files.
-- **No patched extension.** Stylus and Dark Reader are the signed store builds;
-  OmaWeb never vendors or modifies them.
-- **No browser-wide flags beyond `--load-extension`.** The installer edits only
-  that one flag line and preserves every other entry. `--no-wire` skips it
-  entirely.
+- **No patched third-party extension.** Dark Reader is the store build.
 - **No credentials.** The portable state contains config only.
 
 ## Disable vs remove
 
-| Action | What happens |
-| --- | --- |
-| `omarchy plugin disable …` | Shell service stops. **Theme hook still runs** — the CSS stays current on every theme switch. |
-| `./uninstall.sh` | Hook removed, asset extension unwired, generated data stripped, CLI link removed. Config kept. |
-| `./uninstall.sh --yes` | Same teardown, plus removes `~/.config/omaweb` and asks Omarchy to remove the plugin. |
+`omarchy plugin disable` stops the shell service only. The theme hook still
+runs, so the CSS stays current on every theme switch.
 
-`uninstall.sh` does **not** uninstall Stylus or Dark Reader, and it does not
-remove your Stylus styles. Remove the `OmaWeb · …` styles in Stylus yourself if
-you want them gone; everything else is regenerated on the next install.
+`omaweb disable --all` keeps everything installed but paints nothing.
+
+`./uninstall.sh` removes the policy files (sudo), the host registrations, both
+hooks, the packed extension and key, generated data and the CLI link. The
+browser drops the extension on its next start. Config is kept.
+
+`./uninstall.sh --yes` does the same, removes `~/.config/omaweb`, and asks
+Omarchy to remove the plugin. Dark Reader is never touched.
 
 ## Check
 
@@ -578,18 +493,19 @@ you want them gone; everything else is regenerated on the next install.
 bash ~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaweb/check.sh
 ```
 
-The check is hermetic: it builds into a temporary config, exercises the
-compile/publish path, the Stylus export, the Dark Reader export, enable/disable,
-browser detection and flag wiring (including Brave Origin and Vivaldi), the
-bundle diff, the theme override, and the config-only state bundle, then cleans
-up.
+The check is hermetic: it builds into a temporary config and exercises the
+compile path, the LESS guard, the native host protocol (index, chunked CSS,
+refused paths, live index push), the extension install pieces (key, id,
+policy, host registration), removal of the 1.0 flag, the Dark Reader export,
+enable and disable, the bundle diff, the theme override, and the config-only
+state bundle. It never writes a real policy. CI runs it on every push.
 
 ## Credits
 
 - [Catppuccin userstyles](https://github.com/catppuccin/userstyles) — the
   styles themselves. OmaWeb only recolours them.
-- [Stylus](https://github.com/openstyles/stylus) — the userstyle manager that
-  does the actual injection.
+- [Stylus](https://github.com/openstyles/stylus) — OmaWeb matches URLs the
+  way Stylus does, so the Catppuccin sections behave identically.
 - [Dark Reader](https://github.com/darkreader/darkreader) — the optional engine
   for everything Catppuccin does not cover.
 - Sibling extenders: [Chroma](https://github.com/AlxWolfenstein97/chroma),

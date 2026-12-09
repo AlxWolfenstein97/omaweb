@@ -2,9 +2,9 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// OmaWeb service: keeps the theme wiring in place. The actual CSS is compiled
-// by bin/omaweb into the OmaWeb asset extension, and Stylus imports it once
-// through chrome-extension://, so a theme switch never needs a re-import.
+// OmaWeb service: keeps the install in place. The CSS is compiled by
+// bin/omaweb and painted by the OmaWeb extension through its native host, so
+// a theme switch repaints open tabs without a re-import.
 //
 // This service only (re)installs wiring once per shell start. It deliberately
 // does not poll or reapply on a timer.

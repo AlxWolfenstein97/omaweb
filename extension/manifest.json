@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "OmaWeb",
+  "version": "0.0.0",
+  "description": "Catppuccin userstyles in your Omarchy theme colors. Installed and updated by the OmaWeb plugin.",
+  "permissions": ["nativeMessaging", "scripting", "webNavigation"],
+  "host_permissions": ["<all_urls>"],
+  "background": {"service_worker": "background.js"},
+  "minimum_chrome_version": "120"
+}

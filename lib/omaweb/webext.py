@@ -1,0 +1,289 @@
+"""Install the OmaWeb extension into Chromium-family browsers.
+
+This follows how Omarchy ships its own browser extensions:
+
+  - The extension is packed into a .crx with a key made once on this machine,
+    and force-installed through each browser's enterprise policy directory
+    (ExtensionInstallForcelist pointing at a local updates.xml). Branded
+    Chrome ignores --load-extension since Chrome 137, and policy works the
+    same in Chrome, Chromium, Brave and Edge. Writing the policy needs root
+    once; everything else lives in the user's home.
+  - A native messaging host manifest per browser lets the extension talk to
+    bin/omaweb-host, which serves the compiled CSS.
+
+The unpacked copy carries the same public key, so the id is identical for
+anyone who prefers loading it by hand from chrome://extensions.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from . import browser, util
+
+HOST_NAME = "io.github.alxwolfenstein97.omaweb"
+POLICY_FILE = "omaweb.json"
+
+# Policy directories, as Omarchy's own browser-policy helper uses them.
+POLICY_DIRS = {
+    "chrome": Path("/etc/opt/chrome/policies/managed"),
+    "chromium": Path("/etc/chromium/policies/managed"),
+    "brave": Path("/etc/brave/policies/managed"),
+    "brave-origin": Path("/etc/brave/policies/managed"),
+    "edge": Path("/etc/opt/edge/policies/managed"),
+}
+
+# Per-browser config roots that hold NativeMessagingHosts/.
+CONFIG_ROOTS = {
+    "chrome": "google-chrome",
+    "chromium": "chromium",
+    "brave": "BraveSoftware/Brave-Browser",
+    "brave-origin": "BraveSoftware/Brave-Origin",
+    "edge": "microsoft-edge",
+    "vivaldi": "vivaldi",
+}
+
+
+def source_dir() -> Path:
+    return util.plugin_dir() / "extension"
+
+
+def root() -> Path:
+    return util.share_dir() / "webext"
+
+
+def key_path() -> Path:
+    return root() / "key.pem"
+
+
+def unpacked_dir() -> Path:
+    return root() / "OmaWeb"
+
+
+def crx_path() -> Path:
+    return root() / "OmaWeb.crx"
+
+
+def updates_path() -> Path:
+    return root() / "updates.xml"
+
+
+def ensure_key() -> Path:
+    key = key_path()
+    if not key.exists():
+        key.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            ["openssl", "genrsa", "-out", str(key), "2048"],
+            check=True, capture_output=True, timeout=60,
+        )
+        key.chmod(0o600)
+    return key
+
+
+def public_der() -> bytes:
+    out = subprocess.run(
+        ["openssl", "rsa", "-in", str(ensure_key()), "-pubout", "-outform", "DER"],
+        check=True, capture_output=True, timeout=30,
+    )
+    return out.stdout
+
+
+def extension_id() -> str | None:
+    if not key_path().exists():
+        return None
+    digest = hashlib.sha256(public_der()).hexdigest()[:32]
+    return digest.translate(str.maketrans("0123456789abcdef", "abcdefghijklmnop"))
+
+
+def _manifest() -> dict[str, Any]:
+    manifest = json.loads((source_dir() / "manifest.json").read_text(encoding="utf-8"))
+    manifest["version"] = util.VERSION
+    manifest["key"] = base64.b64encode(public_der()).decode("ascii")
+    return manifest
+
+
+def _packer() -> str | None:
+    """Any Chromium-family browser can pack a .crx with --pack-extension."""
+    for names in browser.BINARIES.values():
+        found = util.which(*names)
+        if found:
+            return found
+    return None
+
+
+def build() -> dict[str, Any]:
+    """Refresh the unpacked copy, and repack the .crx when it changed."""
+    ensure_key()
+    out = unpacked_dir()
+    manifest = _manifest()
+    files = {p.name: p.read_bytes() for p in source_dir().iterdir()
+             if p.is_file() and p.name != "manifest.json"}
+    files["manifest.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
+    fingerprint = hashlib.sha256(b"".join(k.encode() + v for k, v in sorted(files.items()))).hexdigest()
+    stamp = root() / "build.sha256"
+    fresh = (stamp.exists() and stamp.read_text().strip() == fingerprint
+             and crx_path().exists() and updates_path().exists())
+    if not fresh:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        for name, data in files.items():
+            (out / name).write_bytes(data)
+        packer = _packer()
+        if not packer:
+            raise RuntimeError("no Chromium-family browser found to pack the extension")
+        with tempfile.TemporaryDirectory() as profile:
+            subprocess.run(
+                [packer, "--headless=new", f"--user-data-dir={profile}",
+                 f"--pack-extension={out}", f"--pack-extension-key={key_path()}"],
+                capture_output=True, timeout=120,
+            )
+        packed = out.with_suffix(".crx")
+        if not packed.exists():
+            raise RuntimeError(f"{Path(packer).name} did not pack the extension")
+        packed.replace(crx_path())
+        crx_path().chmod(0o644)
+        util.atomic_write(updates_path(), (
+            "<?xml version='1.0' encoding='UTF-8'?>\n"
+            "<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>\n"
+            f"  <app appid='{extension_id()}'>\n"
+            f"    <updatecheck codebase='file://{crx_path()}' version='{manifest['version']}' />\n"
+            "  </app>\n"
+            "</gupdate>\n"
+        ))
+        stamp.write_text(fingerprint + "\n")
+    # The browser reads these files as the user, but keep them readable.
+    for path in (root(), unpacked_dir()):
+        path.chmod(0o755)
+    return {"id": extension_id(), "crx": str(crx_path()), "rebuilt": not fresh,
+            "version": manifest["version"]}
+
+
+def policy_json() -> str:
+    entry = f"{extension_id()};file://{updates_path()}"
+    return json.dumps({"ExtensionInstallForcelist": [entry]}, indent=2) + "\n"
+
+
+def policy_targets(browsers: list[str]) -> list[Path]:
+    seen: list[Path] = []
+    for name in browsers:
+        directory = POLICY_DIRS.get(name)
+        if directory and directory not in seen:
+            seen.append(directory)
+    return seen
+
+
+def policy_state(directory: Path) -> str:
+    path = directory / POLICY_FILE
+    if not path.exists():
+        return "missing"
+    try:
+        return "current" if path.read_text(encoding="utf-8") == policy_json() else "stale"
+    except OSError:
+        return "unreadable"
+
+
+def _sudo(args: list[str], *, interactive: bool) -> bool:
+    cmd = ["sudo"] + ([] if interactive else ["-n"]) + args
+    return subprocess.run(cmd, capture_output=not interactive).returncode == 0
+
+
+def install_policy(browsers: list[str], *, interactive: bool) -> list[dict[str, Any]]:
+    """Write the force-install policy where it is missing or stale (root)."""
+    rows = []
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tmp:
+        tmp.write(policy_json())
+        staged = tmp.name
+    try:
+        for directory in policy_targets(browsers):
+            state = policy_state(directory)
+            if state == "current":
+                rows.append({"dir": str(directory), "state": "current"})
+                continue
+            ok = _sudo(["install", "-D", "-m", "0644", "-o", "root", "-g", "root",
+                        staged, str(directory / POLICY_FILE)], interactive=interactive)
+            rows.append({"dir": str(directory), "state": "written" if ok else f"{state} (needs sudo)"})
+    finally:
+        Path(staged).unlink(missing_ok=True)
+    return rows
+
+
+def remove_policy(*, interactive: bool) -> list[dict[str, Any]]:
+    rows = []
+    for directory in dict.fromkeys(POLICY_DIRS.values()):
+        path = directory / POLICY_FILE
+        if not path.exists():
+            continue
+        ok = _sudo(["rm", "-f", str(path)], interactive=interactive)
+        rows.append({"dir": str(directory), "state": "removed" if ok else "left (needs sudo)"})
+    return rows
+
+
+def host_manifest_paths(browsers: list[str]) -> list[Path]:
+    base = browser.flags_dir()
+    return [base / CONFIG_ROOTS[b] / "NativeMessagingHosts" / f"{HOST_NAME}.json"
+            for b in browsers if b in CONFIG_ROOTS]
+
+
+def install_hosts(browsers: list[str]) -> list[str]:
+    ext = extension_id()
+    body = json.dumps({
+        "name": HOST_NAME,
+        "description": "OmaWeb: serves compiled userstyles to the OmaWeb extension",
+        "path": str(util.plugin_dir() / "bin" / "omaweb-host"),
+        "type": "stdio",
+        "allowed_origins": [f"chrome-extension://{ext}/"],
+    }, indent=2) + "\n"
+    written = []
+    for path in host_manifest_paths(browsers):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists() or path.read_text(encoding="utf-8") != body:
+            util.atomic_write(path, body)
+            written.append(str(path))
+    return written
+
+
+def remove_hosts() -> list[str]:
+    removed = []
+    for path in host_manifest_paths(list(CONFIG_ROOTS)):
+        if path.exists():
+            path.unlink()
+            removed.append(str(path))
+    return removed
+
+
+def installed_in_profile(name: str) -> bool:
+    """Has the browser actually installed the extension in its default profile?"""
+    ext = extension_id()
+    if not ext or name not in CONFIG_ROOTS:
+        return False
+    return (browser.flags_dir() / CONFIG_ROOTS[name] / "Default" / "Extensions" / ext).is_dir()
+
+
+def status() -> dict[str, Any]:
+    browsers = browser.detect()
+    return {
+        "id": extension_id(),
+        "crx": str(crx_path()) if crx_path().exists() else None,
+        "browsers": [
+            {
+                "browser": name,
+                "policy": policy_state(POLICY_DIRS[name]) if name in POLICY_DIRS else "unsupported",
+                "host": any(p.exists() for p in host_manifest_paths([name])),
+                "installed": installed_in_profile(name),
+            }
+            for name in browsers
+        ],
+    }
+
+
+def remove_files() -> None:
+    if root().exists():
+        shutil.rmtree(root())

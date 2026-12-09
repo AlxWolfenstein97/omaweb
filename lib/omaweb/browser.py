@@ -1,8 +1,9 @@
-"""Safe editing of Chromium-family ``*-flags.conf`` files.
+"""Chromium-family browser detection, and removal of OmaWeb 1.0's flag.
 
-We never rewrite unrelated flags.  The only line we touch is
-``--load-extension=``; existing extension paths are preserved, ours is added
-once, and uninstall removes exactly our path.
+OmaWeb 1.0 loaded its asset extension with ``--load-extension=`` in each
+browser's ``*-flags.conf``. Branded Chrome ignores that flag since 137, so the
+extension is now policy-installed (see webext.py). ``unwire`` removes exactly
+the old path and never touches unrelated flags.
 """
 
 from __future__ import annotations
@@ -112,16 +113,13 @@ def is_firefox(key: str | None) -> bool:
 
 
 def detect_report() -> dict[str, Any]:
-    """What the installer needs: installed browsers, the default, and wiring."""
-    from . import stylus  # local import keeps the module graph acyclic
-
+    """What the installer needs: installed browsers and the default."""
     installed = detect()
     firefox = detect_firefox()
     entry = default_browser()
     key = desktop_key(entry)
     if key in FIREFOX_BINARIES and key not in firefox:
         firefox.append(key)
-    rows = status(stylus.asset_dir())
     return {
         "installed": installed,
         "firefox": firefox,
@@ -129,9 +127,6 @@ def detect_report() -> dict[str, Any]:
         "defaultEntry": entry,
         "defaultFamily": "firefox" if is_firefox(key) else (
             "chromium" if key else None),
-        "wired": [row["browser"] for row in rows if row.get("wired")],
-        "loaded": [row["browser"] for row in rows if row.get("loaded")],
-        "manual": wiring_disabled(),
     }
 
 
@@ -191,51 +186,6 @@ def _write_lines(path: Path, lines: list[str], *, created: bool) -> None:
             pass
 
 
-def wire(extension: Path, browsers: list[str] | None = None, *, dry_run: bool = False) -> list[dict[str, Any]]:
-    extension = extension.expanduser().resolve()
-    results: list[dict[str, Any]] = []
-    for browser in browsers or detect() or ["chromium"]:
-        path = flag_path(browser)
-        existed = path.exists()
-        lines = _load_lines(path)
-        extensions, other = _extension_lines(lines)
-        legacy_cleanup: list[Path] = []
-        for legacy in _legacy_paths(browser):
-            legacy_lines = _load_lines(legacy)
-            if not legacy_lines:
-                continue
-            legacy_ext, _legacy_other = _extension_lines(legacy_lines)
-            extensions.extend(legacy_ext)
-            if _only_our_flag(legacy_lines, extension):
-                legacy_cleanup.append(legacy)
-        before = list(extensions)
-        if str(extension) not in extensions:
-            extensions.append(str(extension))
-        extensions = util.dedupe(extensions)
-        new_lines = list(other)
-        if extensions:
-            new_lines.append("--load-extension=" + ",".join(extensions))
-        if new_lines == lines and existed and not legacy_cleanup:
-            results.append({"browser": browser, "path": str(path), "changed": False,
-                            "created": False, "extensions": extensions})
-            continue
-        if not dry_run:
-            _write_lines(path, new_lines, created=not existed)
-            for legacy in legacy_cleanup:
-                try:
-                    legacy.unlink()
-                except OSError:
-                    pass
-        results.append({
-            "browser": browser,
-            "path": str(path),
-            "changed": before != extensions or not existed or bool(legacy_cleanup),
-            "created": not existed,
-            "extensions": extensions,
-        })
-    return results
-
-
 def unwire(extension: Path, browsers: list[str] | None = None, *, dry_run: bool = False) -> list[dict[str, Any]]:
     extension = extension.expanduser().resolve()
     results: list[dict[str, Any]] = []
@@ -274,58 +224,3 @@ def unwire(extension: Path, browsers: list[str] | None = None, *, dry_run: bool 
         results.append({"browser": browser, "path": str(path), "changed": True,
                         "remaining": kept})
     return results
-
-
-def wiring_marker() -> Path:
-    return util.state_dir() / "no-wire"
-
-
-def wiring_disabled() -> bool:
-    return wiring_marker().exists()
-
-
-def set_wiring_disabled(disabled: bool) -> None:
-    path = wiring_marker()
-    if disabled:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            path.write_text("browser flags are managed by hand\n", encoding="utf-8")
-        except OSError:
-            pass
-        return
-    try:
-        path.unlink()
-    except OSError:
-        pass
-
-
-def status(extension: Path | None = None) -> list[dict[str, Any]]:
-    from . import stylus  # local import keeps the module graph acyclic
-
-    resolved = extension.expanduser().resolve() if extension else None
-    profile_states = stylus.profile_extension_states()
-    installed = detect()
-    entry = desktop_key(default_browser())
-    out = []
-    for browser in FLAG_FILES:
-        path = flag_path(browser)
-        wired = False
-        if resolved is not None:
-            for candidate in [path, *_legacy_paths(browser)]:
-                for line in _load_lines(candidate):
-                    if line.strip().startswith("--load-extension="):
-                        if any(Path(x).expanduser().resolve() == resolved
-                               for x in _split_extensions(
-                                   line.strip()[len("--load-extension="):])):
-                            wired = True
-        profile = str(flags_dir() / stylus.PROFILE_DIRS[browser])
-        state = profile_states.get(profile) or {
-            "loaded": False, "active": False, "profile": None,
-        }
-        out.append({"browser": browser, "path": str(path), "exists": path.exists(),
-                    "installed": browser in installed,
-                    "default": browser == entry,
-                    "wired": wired, "loaded": state["loaded"],
-                    "active": state["active"], "profile": state["profile"],
-                    "manual": wiring_disabled()})
-    return out

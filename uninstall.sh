@@ -1,8 +1,7 @@
 #!/bin/bash
-# OmaWeb uninstaller: unwire the OmaWeb asset extension from browser flags,
-# remove the theme hook and drop generated data.  Stylus (the store copy) is
-# left installed and its shim styles are left in place — remove them from the
-# Stylus manager (they are named "OmaWeb · …").
+# OmaWeb uninstaller: remove the extension's browser policy (sudo) and native
+# host registrations, the hooks, and generated data. Browsers drop the
+# extension on their next start.
 #
 # Flags:
 #   --yes, -y   also remove config and ask Omarchy to remove the plugin
@@ -32,12 +31,13 @@ if command -v omarchy >/dev/null 2>&1; then
   omarchy plugin disable "$plugin_id" >/dev/null 2>&1 || true
 fi
 
-# Remove our --load-extension entry.
-if [[ -x $here/bin/omaweb ]]; then
-  python3 "$here/bin/omaweb" browser unwire >/dev/null 2>&1 || true
+# Policy (sudo), host registrations, packed extension, and any 1.0 flag.
+if [[ -f $here/bin/omaweb ]]; then
+  python3 "$here/bin/omaweb" browser remove \
+    || note "policy left in place — remove it with: sudo rm /etc/*/policies/managed/omaweb.json /etc/opt/*/policies/managed/omaweb.json"
 fi
 
-rm -f "$config_home/omarchy/hooks/theme-set.d/omaweb"
+rm -f "$config_home/omarchy/hooks/theme-set.d/omaweb" "$config_home/omarchy/hooks/post-update.d/omaweb"
 rm -f "$state/armed-theme-hook"
 
 # Remove the CLI symlink only when it points at this plugin.
@@ -56,9 +56,7 @@ if (( assume_yes )); then
   rm -rf "$config_home/omaweb"
 fi
 
-note "browser wiring, theme hook and generated data removed"
-printf '%s\n' "omaweb: Stylus shim styles are still installed; remove the ones named" \
-              "        'OmaWeb · …' in the Stylus manager if you no longer want them."
+note "extension policy, hooks and generated data removed; restart the browser to drop the extension"
 
 if (( assume_yes )); then
   if command -v omarchy >/dev/null 2>&1; then

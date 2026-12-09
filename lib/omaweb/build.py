@@ -26,7 +26,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from . import bundle, config, lessc, palette, stylus, util
+from . import bundle, config, lessc, palette, util
 
 
 def _now() -> str:
@@ -82,7 +82,7 @@ def _compile_catalog(styles: list[dict[str, Any]], *, theme: dict[str, Any],
     skipped: list[dict[str, str]] = []
     done = 0
 
-    from . import exclusions, lessc  # local import keeps the build graph flat
+    from . import exclusions  # local import keeps the build graph flat
 
     def task(entry: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
         reason = exclusions.reason_for_entry(entry, extract_blocks=lessc.extract_blocks)
@@ -127,64 +127,6 @@ def _compile_catalog(styles: list[dict[str, Any]], *, theme: dict[str, Any],
 
 
 # --------------------------------------------------------------------------- extension copy
-
-def _sync_extension(*, raw: Path, styles: list[dict[str, Any]],
-                    theme: dict[str, Any]) -> dict[str, Any]:
-    """Rewrite the CSS files inside the OmaWeb asset extension.
-
-    Files are replaced in place (never a whole-directory swap) so Chromium
-    re-reads them on the next page load.  An enabled style gets its compiled
-    CSS; a disabled style is an empty file.  Removing a style also removes its
-    stale files.
-    """
-    info = stylus.prepare_assets()
-    web = Path(info["webRoot"])
-
-    wanted: set[str] = set()
-    for style in styles:
-        enabled = bool(style.get("enabled"))
-        for block in style.get("blocks") or []:
-            rel = str(block.get("file") or "")
-            if not rel:
-                continue
-            wanted.add(rel)
-            dest = web / rel
-            if not enabled:
-                util.atomic_write(dest, "")
-                continue
-            try:
-                body = (raw / rel).read_text(encoding="utf-8")
-            except OSError:
-                # A block that failed to compile stays empty.
-                util.atomic_write(dest, "")
-                continue
-            util.atomic_write(dest, body)
-
-    styles_root = web / "s"
-    if styles_root.is_dir():
-        for path in sorted(styles_root.rglob("*.css")):
-            rel = str(path.relative_to(web))
-            if rel not in wanted:
-                try:
-                    path.unlink()
-                except OSError:
-                    pass
-        for path in sorted(styles_root.rglob("*"), key=lambda p: len(p.parts),
-                           reverse=True):
-            if path.is_dir():
-                try:
-                    path.rmdir()
-                except OSError:
-                    pass
-
-    util.write_json(web / "theme.json", {
-        "name": theme["name"],
-        "mode": theme["mode"],
-        "roles": theme["roles"],
-        "generatedAt": _now(),
-    })
-    return info
-
 
 # --------------------------------------------------------------------------- apply
 
@@ -235,20 +177,11 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
         if not quiet:
             print(f"omaweb: using cached build {compile_key}")
 
-    # The asset extension is what actually serves the CSS to the browser.
-    ext_info = stylus.prepare_assets()
-    base = stylus.extension_base_url()
-    if not base:
-        raise RuntimeError("could not determine the OmaWeb asset extension URL")
-
     index_styles: list[dict[str, Any]] = []
     for item in catalog.get("styles") or []:
         entry = dict(item)
         entry["enabled"] = config.is_enabled(cfg, item["id"])
-        entry["blocks"] = [
-            {**block, "url": f"{base}/{block['file']}"}
-            for block in entry.get("blocks") or []
-        ]
+        entry["blocks"] = list(entry.get("blocks") or [])
         index_styles.append(entry)
     index_styles.sort(key=lambda item: item["id"])
 
@@ -261,13 +194,8 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
             "mode": theme["mode"],
             "roles": theme["roles"],
         },
-        "baseUrl": base,
-        "extension": {
-            "id": ext_info["id"],
-            "root": ext_info["root"],
-            "webRoot": ext_info["webRoot"],
-            "manifest": ext_info["manifest"],
-        },
+        # The extension's native host serves CSS straight from this build.
+        "cssRoot": str(cache),
         "build": compile_key,
         "compileKey": compile_key,
         "styles": index_styles,
@@ -282,13 +210,8 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
         "errors": len(index["errors"]),
     }
 
-    # Rewrite the live extension files from the same index so the two can
-    # never drift apart.
-    _sync_extension(raw=cache, styles=index_styles, theme=theme)
+    # Writing the index is what the native host watches: open tabs repaint.
     util.write_json(util.index_path(), index)
-
-    # Regenerate the Stylus import file from the same index.
-    export_path = stylus.write_export(index)
 
     state = {
         "theme": theme["name"],
@@ -296,8 +219,6 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
         "build": compile_key,
         "compileKey": compile_key,
         "generatedAt": index["generatedAt"],
-        "extension": index["extension"],
-        "stylusExport": str(export_path),
         "counts": index["counts"],
         "errors": index["errors"],
         "skipped": index["skipped"],
@@ -314,8 +235,6 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
         if counts["errors"]:
             for err in index["errors"][:8]:
                 print(f"omaweb:   {err['id']}: {err['error'].splitlines()[0][:180]}")
-        print(f"omaweb: extension {base} → {ext_info['webRoot']}")
-        print(f"omaweb: Stylus import file {export_path}")
     return index
 
 

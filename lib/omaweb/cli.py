@@ -8,7 +8,11 @@ import os
 import sys
 from pathlib import Path
 
-from . import browser, build, bundle, config, darkreader, palette, scan, state, stylus, util
+from . import browser, build, bundle, config, darkreader, palette, scan, state, util, webext
+
+# Where OmaWeb 1.0 kept its --load-extension asset extension; only used to
+# remove that old flag and folder.
+LEGACY_ASSET_DIR = util.share_dir() / "extension"
 
 
 # --------------------------------------------------------------------------- helpers
@@ -228,84 +232,6 @@ def cmd_match(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_stylus(args: argparse.Namespace) -> int:
-    if args.action == "status":
-        info = stylus.status()
-        if args.json:
-            _print_json(info)
-            return 0
-        store = [c for c in info["copies"] if c["source"] == "store"]
-        print(f"stylus: {'installed (store)' if store else 'not installed'}")
-        for item in info["copies"]:
-            print(f"  {item['source']:<8} {item['id']}  {item['path']}")
-        if not store:
-            print(f"  install from: {info['storeUrl']}")
-        asset = info["asset"]
-        print(f"assets: {asset['root']} (id {asset['id']})")
-        print(f"  manifest: {'ok' if asset['exists'] else 'missing'}"
-              f", exposed={asset['exposed']}, permissions={len(asset['permissions'])}")
-        print(f"export: {info['export']} ({'present' if info['exportExists'] else 'missing'})")
-        state = info["import"]
-        if state["known"]:
-            if state["imported"]:
-                print("import: done (OmaWeb shims found in the Stylus database)")
-            else:
-                print("import: not yet — run: omaweb stylus import --open")
-        else:
-            print("import: unknown (no Stylus profile found)")
-        if info["managerUrl"]:
-            print(f"manager: {info['managerUrl']}")
-        return 0
-
-    if args.action == "install":
-        if args.json:
-            _print_json({"storeUrl": stylus.STORE_URL})
-            return 0
-        print(f"omaweb: install Stylus from the Chrome Web Store: {stylus.STORE_URL}")
-        if not args.quiet:
-            stylus.open_store(quiet=args.quiet)
-        return 0
-
-    if args.action == "open":
-        return 0 if stylus.open_manager(quiet=args.quiet) else 1
-
-    # import
-    index = _index_or_build()
-    path = stylus.write_export(index)
-    friendly = stylus.visible_export()
-    if args.print:
-        print(path.read_text(encoding="utf-8"))
-        return 0
-    if args.json:
-        _print_json({
-            "path": str(path),
-            "importFile": str(friendly) if friendly else None,
-            "manager": stylus.manager_url(),
-        })
-        return 0
-    print(f"omaweb: Stylus import file: {path}")
-    if friendly:
-        print(f"omaweb: visible copy:       {friendly}")
-    state = stylus.import_state()
-    if state["known"] and state["imported"]:
-        print("omaweb: OmaWeb shims are already in Stylus;"
-              " re-import only after adding or removing styles")
-    print("omaweb: Stylus also lists your own styles under"
-          ' "installed styles not in the backup" — leave that orphan list alone,'
-          " its Delete button removes them too")
-    target = friendly or path
-    if args.open:
-        stylus.open_export_folder(quiet=args.quiet,
-                                  directory=friendly.parent if friendly else None)
-        stylus.open_manager(quiet=args.quiet)
-        print(f"omaweb: drag {target} onto the Stylus window, or click Import there")
-        print("omaweb: check the result with: omaweb stylus status")
-    else:
-        print(f"omaweb: in Stylus, open Manage → Import, then pick: {target}")
-        print("omaweb: (or run: omaweb stylus import --open)")
-    return 0
-
-
 def _darkreader_write(index: dict, cfg: dict,
                       path: str | None) -> tuple[dict, Path, Path | None]:
     settings = darkreader.build_settings(index, cfg)
@@ -339,6 +265,59 @@ def _style_patterns(index: dict, style_id: str) -> list[str]:
             if pattern not in patterns:
                 patterns.append(pattern)
     return patterns
+
+
+DARK_READER_ID = "eimadpbcbfnmbkopoojfekhnkhdbieeh"
+
+
+def _dark_reader_installed() -> bool:
+    base = browser.flags_dir()
+    return any((base / root / "Default" / "Extensions" / DARK_READER_ID).is_dir()
+               for root in webext.CONFIG_ROOTS.values())
+
+
+def _notify(title: str, body: str) -> None:
+    if util.which("notify-send"):
+        util.run(["notify-send", "-a", "OmaWeb", title, body], timeout=10)
+
+
+def cmd_sync(args: argparse.Namespace) -> int:
+    """What a theme switch runs: rebuild, then refresh the Dark Reader file.
+
+    The extension repaints open tabs by itself once the index is rewritten.
+    Dark Reader cannot be configured from outside, so when its colors change
+    and Dark Reader is installed, say so once.
+    """
+    index = build.apply(quiet=True, no_fetch=True)
+    cfg = config.load()
+    before = util.read_json(darkreader.settings_path(), None)
+    settings, _out, _extra = _darkreader_write(index, cfg, None)
+    changed = before is not None and before != settings
+    if changed and _dark_reader_installed() and not args.no_notify:
+        _notify("Dark Reader colors changed",
+                "Import ~/Downloads/omaweb-darkreader.json in Dark Reader → "
+                "Settings → Advanced → Import Settings to match the new theme.")
+    return 0
+
+
+def cmd_refresh(args: argparse.Namespace) -> int:
+    """Check upstream for a newer Catppuccin bundle; rebuild when it changed."""
+    age = bundle.age_days()
+    if args.if_older is not None and age is not None and age < args.if_older:
+        if not args.quiet:
+            print(f"omaweb: bundle checked {age:.1f} day(s) ago; nothing to do")
+        return 0
+    result = bundle.fetch(quiet=args.quiet)
+    if result.get("error"):
+        print(f"omaweb: could not reach upstream ({result['error']})", file=sys.stderr)
+        return 1
+    if result.get("downloaded"):
+        build.apply(quiet=args.quiet, no_fetch=True)
+        if not args.quiet:
+            print("omaweb: new Catppuccin bundle; styles rebuilt")
+    elif not args.quiet:
+        print("omaweb: bundle already current")
+    return 0
 
 
 def cmd_darkreader(args: argparse.Namespace) -> int:
@@ -482,15 +461,11 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_browser(args: argparse.Namespace) -> int:
-    asset = stylus.asset_dir()
-    if args.action == "unwire":
-        # Remove our path from every known flags file, even a browser that has
-        # since been uninstalled; the file itself may still be around.
-        browsers = getattr(args, "browser", None) or list(browser.FLAG_FILES)
-    else:
-        browsers = getattr(args, "browser", None) or browser.detect()
+def _browsers(args: argparse.Namespace) -> list[str]:
+    return getattr(args, "browser", None) or browser.detect()
 
+
+def cmd_browser(args: argparse.Namespace) -> int:
     if args.action == "detect":
         report = browser.detect_report()
         if args.json:
@@ -501,59 +476,52 @@ def cmd_browser(args: argparse.Namespace) -> int:
               + ("  (not supported)" if report["firefox"] else ""))
         print("default:         " + (report["defaultEntry"] or "unknown")
               + (f" ({report['default']})" if report["default"] else ""))
-        print("wired:           " + (", ".join(report["wired"]) or "none"))
         return 0
 
     if args.action == "status":
-        rows = browser.status(asset)
+        info = webext.status()
         if args.json:
-            _print_json(rows)
+            _print_json(info)
             return 0
-        for row in rows:
-            if row.get("wired") and row.get("loaded"):
-                state = "wired+loaded"
-            elif row.get("wired"):
-                state = "wired"
-            elif row.get("loaded"):
-                state = "loaded"
-            elif row.get("exists"):
-                state = "present"
-            else:
-                state = "absent"
-            print(f"{row['browser']:<8} {state:<13} {row['path']}")
-        loaded = [row for row in rows if row.get("loaded")]
-        wired_any = any(row.get("wired") for row in rows)
-        manual = bool(rows and rows[0].get("manual"))
-        if loaded and not wired_any:
-            print("omaweb: loaded by hand (chrome://extensions); no flags needed")
-        elif wired_any and not loaded:
-            print("omaweb: wired but not loaded yet — restart the browser once")
-        elif not wired_any and not loaded and manual:
-            print("omaweb: flags left alone; load unpacked from " + str(asset))
-        elif not wired_any and not loaded:
-            print("omaweb: not wired — run: omaweb browser wire")
-        if not stylus.web_root():
-            print("omaweb: asset extension missing; run: omaweb apply")
+        print(f"extension id: {info['id'] or 'not built — run: omaweb browser install'}")
+        for row in info["browsers"]:
+            print(f"{row['browser']:<12} policy {row['policy']:<11} "
+                  f"host {'yes' if row['host'] else 'no':<4} "
+                  f"{'installed' if row['installed'] else 'not installed yet (restart the browser)'}")
         return 0
 
-    if not stylus.web_root():
-        print("omaweb: asset extension missing — run: omaweb apply", file=sys.stderr)
-        return 1
-    if args.action == "wire":
-        if not args.dry_run:
-            browser.set_wiring_disabled(False)
-        rows = browser.wire(asset, browsers, dry_run=args.dry_run)
-    else:
-        rows = browser.unwire(asset, browsers, dry_run=args.dry_run)
-        if not args.dry_run:
-            browser.set_wiring_disabled(True)
+    if args.action == "install":
+        browsers = _browsers(args)
+        built = webext.build()
+        hosts = webext.install_hosts(browsers)
+        policy = [] if args.no_policy else webext.install_policy(
+            browsers, interactive=sys.stdin.isatty() and not args.quiet)
+        legacy = browser.unwire(LEGACY_ASSET_DIR, list(browser.FLAG_FILES))
+        if args.json:
+            _print_json({"build": built, "hosts": hosts, "policy": policy, "legacy": legacy})
+            return 0
+        if not args.quiet:
+            print(f"omaweb: extension {built['id']} {built['version']}"
+                  + (" (repacked)" if built["rebuilt"] else ""))
+            for row in policy:
+                print(f"omaweb: policy {row['state']:<9} {row['dir']}")
+            if any(row["changed"] for row in legacy):
+                print("omaweb: removed the old --load-extension flag from browser flag files")
+        return 1 if any("needs sudo" in row["state"] for row in policy) else 0
+
+    # remove
+    hosts = webext.remove_hosts()
+    policy = webext.remove_policy(interactive=sys.stdin.isatty() and not args.quiet)
+    browser.unwire(LEGACY_ASSET_DIR, list(browser.FLAG_FILES))
+    if not args.keep_files:
+        webext.remove_files()
     if args.json:
-        _print_json(rows)
-        return 0
-    for row in rows:
-        verb = "changed" if row.get("changed") else "unchanged"
-        print(f"{row['browser']:<8} {verb:<9} {row['path']}")
-    return 0
+        _print_json({"hosts": hosts, "policy": policy})
+    elif not args.quiet:
+        for row in policy:
+            print(f"omaweb: policy {row['state']:<9} {row['dir']}")
+        print("omaweb: extension removed; the browser drops it on its next start")
+    return 1 if any("needs sudo" in row["state"] for row in policy) else 0
 
 
 def cmd_theme(args: argparse.Namespace) -> int:
@@ -627,43 +595,26 @@ def cmd_theme(args: argparse.Namespace) -> int:
 
 def cmd_status(args: argparse.Namespace) -> int:
     index = util.read_json(util.index_path())
-    info = stylus.status()
     cfg = config.load()
     theme = (index or {}).get("theme") or {}
     counts = (index or {}).get("counts") or {}
-    ext_base = stylus.extension_base_url()
-    web = stylus.web_root()
-    web_files = 0
-    if web and (web / "s").is_dir():
-        web_files = sum(1 for _ in (web / "s").rglob("*.css"))
     if not theme:
         # No build yet: still report the live Omarchy theme instead of "unknown".
         colors, _text = palette.read_colors()
         theme = {"name": util.theme_name() or "unknown",
                  "mode": palette.theme_mode(colors, "dark") if colors else None}
     dr_path = darkreader.settings_path()
-    dr_visible = darkreader.visible_export()
     dr_unthemed = darkreader.user_patterns(cfg)
-    dr_info = {
-        "path": str(dr_path),
-        "exists": dr_path.exists(),
-        "visible": str(dr_visible) if dr_visible else None,
-        "unthemed": dr_unthemed,
-    }
-    extension = {
-        "baseUrl": ext_base,
-        "webRoot": str(web) if web else None,
-        "cssFiles": web_files,
-        "asset": info.get("asset"),
-    }
+    ext = webext.status()
     if args.json:
         _print_json({
             "version": util.VERSION,
             "theme": theme,
             "counts": counts,
-            "darkreader": dr_info,
-            "extension": extension,
-            "stylus": info,
+            "darkreader": {"path": str(dr_path), "exists": dr_path.exists(),
+                           "unthemed": dr_unthemed},
+            "extension": ext,
+            "bundle": bundle.age_days(),
             "config": cfg,
             "index": str(util.index_path()),
             "build": (index or {}).get("build"),
@@ -673,23 +624,18 @@ def cmd_status(args: argparse.Namespace) -> int:
     theme_note = "" if pinned == palette.AUTO else f" — pinned; desktop {util.theme_name()}"
     print(f"OmaWeb {util.VERSION}")
     print(f"theme:   {theme.get('name') or 'unknown'} ({theme.get('mode') or '?'}){theme_note}")
-    print(f"build:   {(index or {}).get('build') or 'none'}")
     print(f"styles:  {counts.get('enabled', 0)}/{counts.get('total', 0)} enabled, "
           f"{counts.get('errors', 0)} compile error(s), "
           f"{counts.get('skipped', 0)} skipped")
-    print(f"extension: {ext_base or 'missing — run: omaweb apply'} "
-          f"(asset id {stylus.ASSET_ID})")
-    if web:
-        print(f"web:     {web} ({web_files} css files)")
-    print(f"stylus:  {'installed (store)' if info['installed'] else 'not installed — ' + info['storeUrl']}")
-    print(f"export:  {info['export']} ({'present' if info['exportExists'] else 'missing'})")
-    state = info["import"]
-    if state["known"] and not state["imported"]:
-        print("import:  not yet — run: omaweb stylus import --open")
-    elif state["imported"]:
-        print("import:  done (OmaWeb shims found in Stylus)")
-    print(f"darkreader: {dr_info['path']} "
-          f"({'present' if dr_info['exists'] else 'missing — run: omaweb darkreader export'})")
+    age = bundle.age_days()
+    print(f"bundle:  {'not fetched' if age is None else f'{age:.0f} day(s) old'} "
+          "(refreshed after omarchy update when older than a week; now: omaweb fetch)")
+    print(f"extension: {ext['id'] or 'not installed — run: omaweb browser install'}")
+    for row in ext["browsers"]:
+        print(f"  {row['browser']:<12} policy {row['policy']}, "
+              f"{'installed' if row['installed'] else 'not installed yet (restart the browser)'}")
+    print(f"darkreader: {dr_path} "
+          f"({'present' if dr_path.exists() else 'missing — run: omaweb darkreader export'})")
     if dr_unthemed:
         print(f"unthemed: {', '.join(dr_unthemed)} (Dark Reader off)")
     print(f"config:  {util.config_path()}")
@@ -748,80 +694,28 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     else:
         _check(rows, "WARN", "build", "not generated — run: omaweb apply")
 
-    info = stylus.status()
-    asset = info["asset"]
-    _check(rows, "PASS" if asset["exists"] else "FAIL", "asset extension",
-           f"{asset['root']} (id {asset['id']})" if asset["exists"]
-           else "missing — run: omaweb apply")
-    _check(rows, "PASS" if asset["exposed"] else "FAIL", "extension manifest",
-           "s/* and theme.json are web-accessible" if asset["exposed"]
-           else "not exposed — run: omaweb apply")
-    clean = not asset["permissions"] and not asset["contentScripts"]
-    _check(rows, "PASS" if clean else "WARN", "asset surface",
-           "no permissions, no content scripts" if clean
-           else f"permissions={asset['permissions']} "
-                f"content_scripts={len(asset['contentScripts'])}")
-
-    web = stylus.web_root()
-    theme_file = (web / "theme.json") if web else None
-    _check(rows, "PASS" if theme_file and theme_file.exists() else "FAIL", "extension web",
-           str(web) if web else "missing")
-
-    _check(rows, "PASS" if info["installed"] else "WARN", "stylus",
-           "store install" if info["installed"] else f"not installed — {info['storeUrl']}")
-    _check(rows, "PASS" if info["exportExists"] else "WARN", "stylus export", info["export"])
-    state = info["import"]
-    if state["known"]:
-        _check(rows, "PASS" if state["imported"] else "WARN", "stylus import",
-               "OmaWeb shims found" if state["imported"]
-               else "not imported — run: omaweb stylus import --open")
-    else:
-        _check(rows, "WARN", "stylus import", "unknown (no Stylus profile found)")
-
-    rows_status = browser.status(stylus.asset_dir())
-    wired = [row["browser"] for row in rows_status if row.get("wired")]
-    loaded = [row["browser"] for row in rows_status if row.get("loaded")]
-    installed = [row["browser"] for row in rows_status if row.get("installed")]
-    _check(rows, "PASS" if installed else "WARN", "browsers",
-           ", ".join(installed) if installed else "none detected — install a Chromium-family browser")
-    default_row = next((row for row in rows_status if row.get("default")), None)
-    if default_row:
-        _check(rows, "PASS", "default browser",
-               f"{default_row['browser']} ({default_row['path']})")
-    else:
-        report = browser.detect_report()
-        if report["firefox"]:
-            _check(rows, "WARN", "default browser",
-                   f"{report['defaultEntry'] or 'unknown'} — Firefox-family, not supported")
-        elif report["defaultEntry"]:
-            _check(rows, "WARN", "default browser",
-                   f"{report['defaultEntry']} — not a browser OmaWeb wires")
-        else:
-            _check(rows, "WARN", "default browser", "unknown")
-    if browser.detect_firefox():
+    ext = webext.status()
+    _check(rows, "PASS" if ext["crx"] else "WARN", "extension",
+           f"{ext['id']} ({ext['crx']})" if ext["crx"] else "not built — run: omaweb browser install")
+    report = browser.detect_report()
+    _check(rows, "PASS" if report["installed"] else "WARN", "browsers",
+           ", ".join(report["installed"]) or "none detected — install a Chromium-family browser")
+    for row in ext["browsers"]:
+        if row["policy"] == "unsupported":
+            _check(rows, "WARN", row["browser"], "no policy directory known; load "
+                   f"{webext.unpacked_dir()} by hand in its extensions page")
+            continue
+        detail = f"policy {row['policy']}, host {'registered' if row['host'] else 'missing'}, " + (
+            "installed" if row["installed"] else "not installed yet (restart the browser)")
+        good = row["policy"] == "current" and row["host"]
+        _check(rows, "PASS" if good else "WARN", row["browser"],
+               detail if good else detail + " — run: omaweb browser install")
+    if report["firefox"]:
         _check(rows, "WARN", "firefox",
-               ", ".join(browser.detect_firefox()) + " — not supported (unsigned extensions)")
-    if loaded:
-        _check(rows, "PASS", "extension load",
-               f"loaded in {loaded[0]}"
-               + (" (by flag)" if wired else " (loaded by hand)"))
-    elif wired:
-        _check(rows, "PASS", "extension load",
-               f"{', '.join(wired)} wired — restart the browser once")
-    elif browser.wiring_disabled():
-        _check(rows, "WARN", "extension load",
-               f"load unpacked from {stylus.asset_dir()} (flags left alone)")
-    else:
-        _check(rows, "WARN", "extension load",
-               "not loaded — run: omaweb browser wire, or Load unpacked in chrome://extensions")
-    if wired:
-        _check(rows, "PASS", "browser flags", ", ".join(wired))
-    elif loaded:
-        _check(rows, "PASS", "browser flags", "not needed (loaded by hand)")
-    elif browser.wiring_disabled():
-        _check(rows, "PASS", "browser flags", "left alone (manual load)")
-    else:
-        _check(rows, "WARN", "browser flags", "not wired — run: omaweb browser wire")
+               ", ".join(report["firefox"]) + " — not supported (unsigned extensions)")
+    age = bundle.age_days()
+    if age is not None and age > 30:
+        _check(rows, "WARN", "bundle age", f"{age:.0f} days — run: omaweb fetch && omaweb apply")
 
     try:
         config.load()
@@ -859,6 +753,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--jobs", type=int, default=None)
     p.add_argument("--timeout", type=int, default=90)
     p.set_defaults(func=cmd_apply)
+
+    p = sub.add_parser("sync", help="theme-switch step: rebuild and refresh Dark Reader's file")
+    p.add_argument("--no-notify", action="store_true")
+    p.set_defaults(func=cmd_sync)
+
+    p = sub.add_parser("refresh", help="fetch a newer Catppuccin bundle and rebuild if it changed")
+    p.add_argument("--if-older", type=float, metavar="DAYS",
+                   help="skip when the bundle was checked less than DAYS ago")
+    p.add_argument("--quiet", action="store_true")
+    p.set_defaults(func=cmd_refresh)
 
     p = sub.add_parser("fetch", help="download the Catppuccin bundle")
     p.add_argument("--force", action="store_true")
@@ -922,23 +826,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_match)
 
-    p = sub.add_parser("stylus", help="Stylus integration")
-    sty = p.add_subparsers(dest="action", required=True)
-    s = sty.add_parser("status")
-    s.add_argument("--json", action="store_true")
-    s = sty.add_parser("import")
-    s.add_argument("--open", action="store_true")
-    s.add_argument("--print", dest="print", action="store_true")
-    s.add_argument("--json", action="store_true")
-    s.add_argument("--quiet", action="store_true")
-    s = sty.add_parser("open")
-    s.add_argument("--quiet", action="store_true")
-    s = sty.add_parser("install", help="open the Chrome Web Store page for Stylus")
-    s.add_argument("--force", action="store_true")
-    s.add_argument("--quiet", action="store_true")
-    s.add_argument("--json", action="store_true")
-    p.set_defaults(func=cmd_stylus)
-
     p = sub.add_parser("darkreader", help="generate and manage Dark Reader settings")
     dr = p.add_subparsers(dest="action", required=True)
 
@@ -974,19 +861,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     p.set_defaults(func=cmd_darkreader)
 
-    p = sub.add_parser("browser", help="wire the OmaWeb asset extension into browser flags")
+    p = sub.add_parser("browser", help="install the OmaWeb extension into Chromium-family browsers")
     br = p.add_subparsers(dest="action", required=True)
     b = br.add_parser("detect", help="what is installed, and what is the default")
     b.add_argument("--json", action="store_true")
-    b = br.add_parser("status")
+    b = br.add_parser("status", help="per-browser policy, host and install state")
     b.add_argument("--json", action="store_true")
-    b = br.add_parser("wire")
-    b.add_argument("--browser", action="append", choices=list(browser.FLAG_FILES))
-    b.add_argument("--dry-run", action="store_true")
+    b = br.add_parser("install", help="pack the extension, register the host, write the policy (sudo)")
+    b.add_argument("browser", nargs="*")
+    b.add_argument("--no-policy", action="store_true", help="skip the root policy write")
+    b.add_argument("--quiet", action="store_true")
     b.add_argument("--json", action="store_true")
-    b = br.add_parser("unwire")
-    b.add_argument("--browser", action="append", choices=list(browser.FLAG_FILES))
-    b.add_argument("--dry-run", action="store_true")
+    b = br.add_parser("remove", help="remove the policy (sudo), host registrations and packed files")
+    b.add_argument("--keep-files", action="store_true")
+    b.add_argument("--quiet", action="store_true")
     b.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_browser)
 

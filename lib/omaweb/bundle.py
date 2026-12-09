@@ -102,11 +102,9 @@ def fetch(*, force: bool = False, quiet: bool = False) -> dict[str, Any]:
     if cache.exists():
         try:
             stat = cache.stat()
-            meta.update({
-                "size": stat.st_size,
-                "sha256": util.sha256_file(cache),
-                "checked_at": util.now(),
-            })
+            meta.update({"size": stat.st_size, "sha256": util.sha256_file(cache)})
+            if not result["error"]:
+                meta["checked_at"] = util.now()
             meta.setdefault("downloaded_at", util.now())
             util.write_json(meta_path, meta)
         except OSError:
@@ -177,3 +175,22 @@ def load(*, required: bool = True) -> list[dict[str, Any]]:
         if not path.exists():
             raise FileNotFoundError(f"Catppuccin bundle not found: {path}")
     return parse(path)
+
+
+def age_days() -> float | None:
+    """Days since the bundle was last confirmed current with upstream."""
+    from datetime import datetime, timezone
+    path = util.bundle_cache()
+    if not path.exists():
+        return None
+    meta = util.read_json(path.parent / "meta.json", {}) or {}
+    stamp = meta.get("checked_at") or meta.get("downloaded_at")
+    try:
+        when = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        seconds = (datetime.now(timezone.utc) - when).total_seconds()
+    except ValueError:
+        import time
+        seconds = time.time() - path.stat().st_mtime
+    return max(0.0, seconds / 86400)
