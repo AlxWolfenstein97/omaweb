@@ -231,8 +231,8 @@ check(dr["theme"]["darkSchemeBackgroundColor"] == index["theme"]["roles"]["base"
       "darkreader: background follows the theme")
 check(dr["theme"]["darkSchemeTextColor"] == index["theme"]["roles"]["text"],
       "darkreader: text follows the theme")
-check(dr["theme"]["selectionColor"] == index["theme"]["roles"]["surface2"],
-      "darkreader: selection follows the theme")
+check(dr["theme"]["selectionColor"] == index["theme"]["roles"]["muted"],
+      "darkreader: selection follows the theme's muted shade")
 check(dr["theme"]["styleSystemControls"] is True,
       "darkreader: native controls follow the dark theme")
 check(dr["detectDarkTheme"] is True, "darkreader: native dark sites are detected")

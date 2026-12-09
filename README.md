@@ -268,14 +268,17 @@ payload instead of writing files, and `--path FILE` writes an extra copy.
 
 The file contains:
 
-- the active theme's `base` background, `text` colour, `surface2` selection and
-  `surface1` scrollbar, with Dark Reader's dynamic-theme engine;
+- the active theme's `base` background and `text` colour, the theme's raw
+  muted shade for selection (the same surface2 slot Catppuccin's own recipe
+  uses, rather than a derived blend) and `surface1` for the scrollbar, with
+  Dark Reader's dynamic-theme engine;
 - `mode: 1` for a dark theme and `mode: 0` for a light one, so a Latte-style
   theme gets a light web instead of a dark one;
 - `disabledFor`: every site that an enabled OmaWeb style already paints, plus
   every site in `darkreader.unthemed`. A disabled style is skipped too. Regexp
   matches stay regexps, and path prefixes keep their path, so Dark Reader is
-  not switched off for a whole host when OmaWeb only themes one path;
+  not switched off for a whole host when OmaWeb only themes one path.
+  Duplicate entries and paths already covered by a bare host are dropped;
 - `detectDarkTheme: true`, so sites with their own dark mode are left alone.
 
 ### After a theme switch

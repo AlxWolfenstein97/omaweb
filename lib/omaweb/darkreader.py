@@ -11,9 +11,12 @@ The file is generated from the same ``index.json`` that feeds the asset
 extension:
 
 * ``darkScheme*`` / ``lightScheme*``, ``selectionColor`` and
-  ``scrollbarColor`` come from the active theme's roles;
+  ``scrollbarColor`` come from the active theme's roles.  Selection uses the
+  theme's raw muted shade, which is what Catppuccin's own Dark Reader recipe
+  maps to surface2;
 * ``disabledFor`` lists the sites that an enabled OmaWeb style already paints,
-  so Dark Reader does not double-theme them;
+  so Dark Reader does not double-theme them; duplicate entries and paths
+  already covered by a bare host are collapsed;
 * regexp matches are carried over as Dark Reader regexp patterns rather than
   widened to a whole host, and path prefixes keep their path.
 
@@ -152,7 +155,7 @@ def _scheme(theme: dict[str, Any]) -> dict[str, Any]:
     text = roles.get("text") or (
         DEFAULT_LIGHT_TEXT if mode == "light" else DEFAULT_DARK_TEXT
     )
-    selection = roles.get("surface2") or "#585b70"
+    selection = roles.get("muted") or roles.get("surface2") or "#585b70"
     scrollbar = roles.get("surface1") or ""
     if mode == "light":
         dark_background, dark_text = DEFAULT_DARK_BACKGROUND, DEFAULT_DARK_TEXT
@@ -202,15 +205,33 @@ def user_patterns(cfg: dict[str, Any] | None) -> list[str]:
     return patterns
 
 
+def _reduce_patterns(patterns: list[str]) -> list[str]:
+    """Sorted, de-duplicated ``disabledFor`` with redundant paths removed.
+
+    Dark Reader matches a bare ``host`` pattern for the whole host, so a
+    ``host/path`` entry adds nothing once that host is already disabled.
+    Path-only coverage (no bare host) is kept, as are regexps.
+    """
+    unique = {str(p).strip() for p in patterns if str(p).strip()}
+    hosts = {p for p in unique if not p.startswith("/") and "/" not in p}
+    reduced = {
+        p for p in unique
+        if p.startswith("/") or "/" not in p or p.split("/", 1)[0] not in hosts
+    }
+    return sorted(reduced)
+
+
 def build_settings(index: dict[str, Any],
                    cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     """Build a Dark Reader ``UserSettings`` payload for the index's theme."""
     theme = index.get("theme") or {}
     scheme = _scheme(theme)
     mode = scheme.pop("mode")
-    disabled = set(covered_patterns(index))
-    disabled.update(user_patterns(cfg))
-    disabled.update(exclusions.disabled_patterns())
+    disabled = [
+        *covered_patterns(index),
+        *user_patterns(cfg),
+        *exclusions.disabled_patterns(),
+    ]
     return {
         "schemeVersion": SCHEME_VERSION,
         "enabled": True,
@@ -233,7 +254,7 @@ def build_settings(index: dict[str, Any],
         },
         "enabledByDefault": True,
         "enabledFor": [],
-        "disabledFor": sorted(disabled),
+        "disabledFor": _reduce_patterns(disabled),
         "detectDarkTheme": True,
     }
 

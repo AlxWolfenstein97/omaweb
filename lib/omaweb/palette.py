@@ -216,6 +216,9 @@ def roles_for(theme: dict[str, str], mode: str | None = None) -> dict[str, str]:
         "base": base,
         "mantle": mantle,
         "crust": crust,
+        # Not a Catppuccin role; the raw muted shade is closer to Catppuccin's
+        # surface2 than the blend above, so Dark Reader's selection uses it.
+        "muted": muted,
     }
 
 

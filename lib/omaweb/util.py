@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
-VERSION = "1.0.7"
+VERSION = "1.0.8"
 
 
 def now() -> str:
