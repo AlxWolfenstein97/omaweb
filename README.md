@@ -597,7 +597,6 @@ up.
   [OmaCursor](https://github.com/AlxWolfenstein97/omacursor),
   [OmaBoot](https://github.com/AlxWolfenstein97/omaboot),
   [OmaVT](https://github.com/AlxWolfenstein97/omavt),
-  [OmaTTY](https://github.com/AlxWolfenstein97/omatty),
   [OmaHud](https://github.com/AlxWolfenstein97/omahud),
   [OmaMenu](https://github.com/AlxWolfenstein97/omamenu).
 - Theme previews: Hackerman, Catppuccin Latte and Tokyo Night, all from the
