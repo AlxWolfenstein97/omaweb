@@ -21,7 +21,7 @@ there is an optional Dark Reader settings file generated from the same theme.
 
 ## What you get
 
-- **The whole Catppuccin userstyle set**, reshaped to *your* palette: 135
+- **The whole Catppuccin userstyle set**, reshaped to *your* palette: 134
   styles covering GitHub, Wikipedia, Hacker News, YouTube, Reddit, ChatGPT,
   Gmail, docs.rs, crates.io, MDN, Go, PyPI, search engines and more.
 - **Live theme switches.** `omarchy theme set` rebuilds the CSS and every open
@@ -57,11 +57,11 @@ started by the browser when the extension asks for it. It sends the extension
 the style index, serves CSS for the files in that index and nothing else, and
 watches `index.json`: when a rebuild rewrites it, the host tells the extension.
 
-Third, the OmaWeb extension (`extension/` in this repository, under 200 lines
+Third, the OmaWeb extension (`extension/` in this repository, about 200 lines
 of JavaScript) matches each page against the index the way Stylus does, and
-injects the CSS as an author stylesheet with `chrome.scripting.insertCSS`. When
-the host reports a new index, the extension swaps the stylesheet in every open
-tab. That is the live repaint.
+adds the CSS as a stylesheet placed after the page's own, as Stylus does, so
+the style wins ties. When the host reports a new index, the extension swaps
+that stylesheet in every open tab. That is the live repaint.
 
 The extension is packed and signed on your machine with a key that never leaves
 it (`~/.local/share/omaweb/webext/key.pem`), so its id is per-machine. The
@@ -437,7 +437,8 @@ upstream looked like at one moment, so a fresh box runs `omaweb scan` instead.
 - **The extension is policy-installed.** The browser labels it as managed by
   your organization. That is the mechanism Omarchy uses for its own extensions
   in Google Chrome; it is the only way to install a non-store extension there.
-- **A new OmaWeb version reaches the browser on its next start.** CSS and
+- **A new OmaWeb version reaches the browser on its next start**, or at its
+  own periodic extension update check, whichever comes first. CSS and
   theme changes are live; only a change to the extension code itself waits for
   a restart.
 - **OmaWeb is CSS only.** A site that needs scripted theming is left to Dark
@@ -511,8 +512,9 @@ runs, so the CSS stays current on every theme switch.
 `omaweb disable --all` keeps everything installed but paints nothing.
 
 `./uninstall.sh` removes the policy files (sudo), the host registrations, both
-hooks, the packed extension and key, generated data and the CLI link. The
-browser drops the extension on its next start. Config is kept.
+hooks, the packed extension and key, generated data and the CLI link. A
+running browser notices the policy is gone and removes the extension within
+seconds; otherwise it goes on the next start. Config is kept.
 
 `./uninstall.sh --yes` does the same, removes `~/.config/omaweb`, and asks
 Omarchy to remove the plugin. Dark Reader is never touched.
