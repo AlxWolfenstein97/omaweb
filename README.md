@@ -517,6 +517,14 @@ policy, host registration), removal of the 1.0 flag, the Dark Reader export,
 enable and disable, the bundle diff, the theme override, and the config-only
 state bundle. It never writes a real policy. CI runs it on every push.
 
+`tests/catppuccin_parity.py` feeds Omarchy's Catppuccin and Catppuccin Latte
+themes through the palette mapping and compares all 26 slots with the official
+[catppuccin/palette](https://github.com/catppuccin/palette). Every slot Omarchy
+has (surfaces, text, the main accents) must come out exact; the shades Omarchy
+lacks are blends kept within a recorded error. Mauve is the theme accent on
+purpose, so your theme's accent shows wherever a Catppuccin style uses its
+accent.
+
 ## Credits
 
 - [Catppuccin userstyles](https://github.com/catppuccin/userstyles) — the

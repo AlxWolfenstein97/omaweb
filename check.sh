@@ -21,6 +21,19 @@ trap cleanup EXIT
 note "python syntax"
 if python3 -m compileall -q "$here/lib" "$here/bin"; then ok "compileall"; else bad "compileall"; fi
 
+note "catppuccin parity"
+real_omarchy="${OMARCHY_PATH:-/usr/share/omarchy}"
+if [[ -x $real_omarchy/bin/omarchy-theme-color && -d $real_omarchy/themes/catppuccin ]]; then
+  if out=$(python3 "$here/tests/catppuccin_parity.py" "$real_omarchy" "$here/lib" 2>&1); then
+    ok "Omarchy's Catppuccin themes rebuild Catppuccin's palette ($(grep -c '^ok' <<<"$out") slots)"
+  else
+    grep '^FAIL' <<<"$out" || printf '%s\n' "$out" | tail -5
+    bad "catppuccin parity"
+  fi
+else
+  printf 'skip catppuccin parity (no Omarchy at %s)\n' "$real_omarchy"
+fi
+
 # Resolve lessc *before* redirecting XDG_DATA_HOME, so a normal user install is
 # found even though the test uses a throwaway data dir.
 lessc="${OMAWEB_LESSC:-}"
