@@ -263,28 +263,48 @@ def remove_hosts() -> list[str]:
     return removed
 
 
+def _profile_dirs(name: str) -> list[Path]:
+    """Every user profile folder of a browser: Default, Profile 1, Profile 2, ...
+
+    The force-install policy reaches every profile, so checks must too. Guest
+    and System profiles are left out: they never keep extensions."""
+    if name not in CONFIG_ROOTS:
+        return []
+    root_dir = browser.flags_dir() / CONFIG_ROOTS[name]
+    found = [root_dir / "Default"] if (root_dir / "Default").is_dir() else []
+    found += sorted(p for p in root_dir.glob("Profile *") if (p / "Preferences").is_file())
+    return found
+
+
+def _extension_dirs(name: str) -> list[Path]:
+    ext = extension_id()
+    if not ext:
+        return []
+    return [d / "Extensions" / ext for d in _profile_dirs(name) if (d / "Extensions" / ext).is_dir()]
+
+
 def installed_in_profile(name: str) -> bool:
-    """Has the browser actually installed the extension in its default profile?"""
-    ext = extension_id()
-    if not ext or name not in CONFIG_ROOTS:
-        return False
-    return (browser.flags_dir() / CONFIG_ROOTS[name] / "Default" / "Extensions" / ext).is_dir()
+    """Has the browser installed the extension in at least one profile?"""
+    return bool(_extension_dirs(name))
 
 
-def _installed_manifest(name: str) -> dict[str, Any] | None:
-    """The manifest of the newest copy the browser installed in its default profile."""
-    ext = extension_id()
-    if not ext or name not in CONFIG_ROOTS:
-        return None
-    base = browser.flags_dir() / CONFIG_ROOTS[name] / "Default" / "Extensions" / ext
-    copies = sorted(base.glob("*/manifest.json")) if base.is_dir() else []
-    return util.read_json(copies[-1], None) if copies else None
+def _installed_manifests(name: str) -> list[dict[str, Any]]:
+    """The manifest of the newest copy in each profile that has one."""
+    found = []
+    for base in _extension_dirs(name):
+        copies = sorted(base.glob("*/manifest.json"))
+        manifest = util.read_json(copies[-1], None) if copies else None
+        if manifest:
+            found.append(manifest)
+    return found
 
 
 def stranded(name: str) -> bool:
-    """Installed before 1.1.5, so without update_url: the browser never updates it."""
-    found = _installed_manifest(name)
-    return bool(found) and "update_url" not in found and found.get("version") != util.VERSION
+    """Any profile holds a copy from before 1.1.5, without update_url: the browser never updates it."""
+    return any(
+        "update_url" not in found and found.get("version") != util.VERSION
+        for found in _installed_manifests(name)
+    )
 
 
 # Where each browser's main executable lives, to tell whether it is running.
@@ -334,8 +354,10 @@ def unstrand(browsers: list[str], *, interactive: bool, wait: float = 20.0) -> l
             if not _sudo(["install", "-m", "0644", "-o", "root", "-g", "root", empty, target],
                          interactive=interactive):
                 continue
+            # Only open profiles react, so wait for the first one to drop it.
+            before = len(_extension_dirs(name))
             deadline = time.monotonic() + wait
-            while installed_in_profile(name) and time.monotonic() < deadline:
+            while len(_extension_dirs(name)) >= before > 0 and time.monotonic() < deadline:
                 time.sleep(0.5)
             _sudo(["install", "-m", "0644", "-o", "root", "-g", "root", full, target],
                   interactive=interactive)

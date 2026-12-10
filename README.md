@@ -120,7 +120,9 @@ installer in a terminal (it asks before arming the hooks):
 
 Then restart the browser once. `omaweb browser status` shows, per browser,
 whether the policy is current, the host is registered, and the extension is
-installed in the default profile.
+installed. The policy reaches every profile of the browser, so a second Chrome
+profile gets OmaWeb too, the first time you open it; there is nothing to set
+up per profile.
 
 The policy is a single `ExtensionInstallForcelist` entry, so it does not touch
 Omarchy's own `omarchy-extensions.json`. The browser shows OmaWeb as installed
@@ -180,6 +182,9 @@ Reader are replaced; OmaWeb's own `unthemed` opt-outs are merged into the file
 and survive. The rest of Dark Reader's settings are kept. `--json` prints the
 payload instead of writing files, and `--path FILE` writes an extra copy.
 `omaweb status` shows whether an export exists.
+
+Dark Reader keeps its settings per browser profile. If you use more than one
+profile, import the file in each one you want themed.
 
 The file contains:
 
