@@ -540,7 +540,8 @@ accent.
   [OmaBoot](https://github.com/AlxWolfenstein97/omaboot),
   [OmaVT](https://github.com/AlxWolfenstein97/omavt),
   [OmaHud](https://github.com/AlxWolfenstein97/omahud),
-  [OmaMenu](https://github.com/AlxWolfenstein97/omamenu).
+  [OmaMenu](https://github.com/AlxWolfenstein97/omamenu),
+  [OmaOffice](https://github.com/AlxWolfenstein97/omaoffice).
 - Theme previews: Hackerman, Catppuccin Latte and Tokyo Night, all from the
   Omarchy theme set.
 - [Omarchy](https://omarchy.org/) — the theme pipeline and `theme-set` hooks
