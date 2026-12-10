@@ -112,6 +112,27 @@ async function cssForUrl(url) {
   return (await Promise.all(files.map(cssFor))).join("\n");
 }
 
+// The style goes into a constructed sheet adopted after the page's own sheets,
+// as Stylus does, so it wins ties of equal specificity the way the userstyles
+// expect (GitHub's explicit dark mode is one). insertCSS sheets come before
+// the page's and lose those ties. Constructed sheets ignore @import, so the
+// imports (Catppuccin's syntax-highlighting palettes) still go in through
+// insertCSS; they mark their rules !important, so their order doesn't matter.
+const IMPORT = /@import\s[^;]*;/g;
+
+function adopt(css) {
+  const key = "__omawebSheet";
+  let sheet = globalThis[key];
+  if (!css) {
+    if (sheet) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
+    return true;
+  }
+  if (!sheet) sheet = globalThis[key] = new CSSStyleSheet();
+  sheet.replaceSync(css);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter((s) => s !== sheet), sheet];
+  return true;
+}
+
 async function paint(tabId, frameId, url, {fresh}) {
   const key = tabId + ":" + frameId;
   const before = fresh ? null : injected.get(key);
@@ -120,16 +141,21 @@ async function paint(tabId, frameId, url, {fresh}) {
     before.url = url;
     return;
   }
+  const imports = (css.match(IMPORT) || []).join("\n");
+  const body = css.replace(IMPORT, "");
   const target = {tabId, frameIds: [frameId]};
   try {
-    if (css) await chrome.scripting.insertCSS({target, css, origin: "AUTHOR"});
-    if (before && before.css) await chrome.scripting.removeCSS({target, css: before.css, origin: "AUTHOR"});
+    await chrome.scripting.executeScript({target, func: adopt, args: [body], injectImmediately: true});
+    if (imports !== (before ? before.imports : "")) {
+      if (imports) await chrome.scripting.insertCSS({target, css: imports, origin: "AUTHOR"});
+      if (before && before.imports) await chrome.scripting.removeCSS({target, css: before.imports, origin: "AUTHOR"});
+    }
   } catch (e) {
-    // Pages the browser won't let extensions touch (Web Store, chrome://).
+    // Not ready yet (or a page extensions may not touch); onDOMContentLoaded retries.
     injected.delete(key);
     return;
   }
-  if (css) injected.set(key, {tabId, frameId, url, css});
+  if (css) injected.set(key, {tabId, frameId, url, css, imports});
   else injected.delete(key);
 }
 
@@ -144,6 +170,9 @@ chrome.webNavigation.onCommitted.addListener(({tabId, frameId, url}) => {
   paint(tabId, frameId, url, {fresh: true});
 });
 // Single-page apps change the URL without a new document.
+chrome.webNavigation.onDOMContentLoaded.addListener(({tabId, frameId, url}) => {
+  paint(tabId, frameId, url, {fresh: false});
+});
 chrome.webNavigation.onHistoryStateUpdated.addListener(({tabId, frameId, url}) => {
   paint(tabId, frameId, url, {fresh: false});
 });
