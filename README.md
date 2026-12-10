@@ -21,8 +21,8 @@ there is an optional Dark Reader settings file generated from the same theme.
 
 ## What you get
 
-- **The whole Catppuccin userstyle set**, reshaped to *your* palette:
-  styles covering GitHub, Wikipedia, Hacker News, YouTube, Reddit, ChatGPT,
+- **The whole Catppuccin userstyle set**, reshaped to *your* palette,
+  covering GitHub, Wikipedia, Hacker News, YouTube, Reddit, ChatGPT,
   Gmail, docs.rs, crates.io, MDN, Go, PyPI, search engines and more.
 - **Live theme switches.** `omarchy theme set` rebuilds the CSS and every open
   tab repaints within a second or two. Nothing to import, nothing to reload.
