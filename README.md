@@ -199,9 +199,25 @@ The file contains:
 
 Dark Reader cannot watch Omarchy's theme, and it has no policy or external
 settings API to push colors into. So the theme hook does the part that can be
-automated: it regenerates `~/Downloads/omaweb-darkreader.json` on every switch,
-and when Dark Reader is installed and its colors actually changed, it sends one
-desktop notification saying so. Import the file again when you see it. The import applies live
+automated: it regenerates the settings on every switch, and when Dark Reader is
+installed and its colors actually changed, it refreshes the importable copy and
+sends one desktop notification saying so. Import the file again when you see
+it. Without Dark Reader installed, nothing is written outside OmaWeb's own
+folder.
+
+### Where the file goes
+
+The real file is `~/.local/share/omaweb/darkreader.json`. Dark Reader's file
+picker hides dot folders, so OmaWeb also keeps an importable copy, by default
+`~/Downloads/omaweb-darkreader.json`. To move it or turn it off:
+
+```bash
+omaweb darkreader copy-to ~/Documents/darkreader.json   # somewhere else
+omaweb darkreader copy-to --off      # no copy; in the picker, press Ctrl+L
+                                     # and type ~/.local/share/omaweb/darkreader.json
+omaweb darkreader copy-to --default  # back to ~/Downloads
+omaweb darkreader copy-to            # show the current setting
+``` The import applies live
 and replaces Dark Reader's theme and site lists. This is the same model as
 Catppuccin's manual Dark Reader recipe, but the colours come from the live
 `colors.toml` instead of being copied by hand.
@@ -293,6 +309,7 @@ omaweb darkreader take <site> [--json] [--path FILE]
 omaweb darkreader restore <site> [--json] [--path FILE]
 omaweb darkreader unthemed <site> [--remove] [--json] [--path FILE]
 omaweb darkreader list [--json]
+omaweb darkreader copy-to [PATH] [--off] [--default]
 omaweb browser detect|status [--json]
 omaweb browser install [--no-policy] [--quiet] | remove [--keep-files]
 omaweb theme   show|list|use <name>|auto

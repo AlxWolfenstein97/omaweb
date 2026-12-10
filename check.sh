@@ -69,6 +69,11 @@ else
   if "$bin" fetch --quiet; then ok "fetched bundle"; else bad "could not fetch bundle"; fi
 fi
 
+# From here on HOME is throwaway too, so Dark Reader copies and the like never
+# land in the real ~/Downloads.
+export HOME="$tmp/realhome"
+mkdir -p "$HOME/Downloads"
+
 cat >"$OMAWEB_THEME_DIR/colors.toml" <<'TOML'
 mode = "dark"
 accent = "#7aa2f7"
@@ -201,7 +206,7 @@ check(host.css("../../index.json") == "", "host refuses paths outside the build"
 
 check(config.normalize({"probe": {"urls": {}}, "extraSites": []})
       == {"version": 1, "theme": "auto", "overrides": {},
-          "darkreader": {"unthemed": []}},
+          "darkreader": {"unthemed": [], "copyTo": config.DEFAULT_COPY_TO}},
       "config drops probe and extra sites")
 cfg_norm = config.normalize(
     {"darkreader": {"unthemed": [" a.test ", "a.test", "b.test", 3]}})
@@ -280,6 +285,34 @@ if [[ -s $tmp/darkreader-path.json ]]; then
 else
   bad "darkreader --path file missing"
 fi
+
+note "dark reader copy on theme switch"
+fakehome="$tmp/home"
+mkdir -p "$fakehome/Downloads"
+HOME=$fakehome "$bin" sync --no-notify >/dev/null 2>&1
+if [[ ! -e $fakehome/Downloads/omaweb-darkreader.json ]]; then
+  ok "no Downloads copy without Dark Reader"
+else
+  bad "sync wrote a Downloads copy with no Dark Reader installed"
+fi
+drdir="$XDG_CONFIG_HOME/google-chrome/Default/Extensions/eimadpbcbfnmbkopoojfekhnkhdbieeh"
+mkdir -p "$drdir"
+HOME=$fakehome "$bin" sync --no-notify >/dev/null 2>&1
+if [[ -s $fakehome/Downloads/omaweb-darkreader.json ]]; then
+  ok "Downloads copy written once Dark Reader is installed"
+else
+  bad "no Downloads copy with Dark Reader installed"
+fi
+rm -f "$fakehome/Downloads/omaweb-darkreader.json"
+HOME=$fakehome "$bin" darkreader copy-to --off >/dev/null
+HOME=$fakehome "$bin" sync --no-notify >/dev/null 2>&1
+if [[ ! -e $fakehome/Downloads/omaweb-darkreader.json && -s $XDG_DATA_HOME/omaweb/darkreader.json ]]; then
+  ok "copy-to --off keeps only the hidden copy"
+else
+  bad "copy-to --off still wrote a visible copy"
+fi
+HOME=$fakehome "$bin" darkreader copy-to --default >/dev/null
+rm -rf "$drdir" "$fakehome"
 
 note "dark reader site handoff"
 if "$bin" darkreader take github.com --json --path "$tmp/dr-take-settings.json" \

@@ -240,7 +240,7 @@ def _darkreader_write(index: dict, cfg: dict,
         extra = Path(path).expanduser()
         util.write_json(extra, settings)
     else:
-        extra = darkreader.visible_export()
+        extra = darkreader.visible_export(cfg)
     return settings, out, extra
 
 
@@ -291,12 +291,18 @@ def cmd_sync(args: argparse.Namespace) -> int:
     index = build.apply(quiet=True, no_fetch=True)
     cfg = config.load()
     before = util.read_json(darkreader.settings_path(), None)
-    settings, _out, _extra = _darkreader_write(index, cfg, None)
-    changed = before is not None and before != settings
-    if changed and _dark_reader_installed() and not args.no_notify:
+    settings = darkreader.build_settings(index, cfg)
+    out = darkreader.write_settings(settings)
+    # The visible copy is only for importing, so it is written only when
+    # Dark Reader is installed: no stray file in Downloads otherwise.
+    if not _dark_reader_installed():
+        return 0
+    copy = darkreader.visible_export(cfg) or out
+    if before is not None and before != settings and not args.no_notify:
+        where = str(copy).replace(str(util.home()), "~", 1)
         _notify("Dark Reader colors changed",
-                "Import ~/Downloads/omaweb-darkreader.json in Dark Reader → "
-                "Settings → Advanced → Import Settings to match the new theme.")
+                f"Import {where} in Dark Reader → Settings → Advanced → "
+                "Import Settings to match the new theme.")
     return 0
 
 
@@ -324,6 +330,22 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
     action = args.action
     cfg = config.load()
     index = _index_or_build()
+
+    if action == "copy-to":
+        if args.off:
+            cfg["darkreader"]["copyTo"] = ""
+        elif args.path:
+            cfg["darkreader"]["copyTo"] = args.path
+        elif args.default:
+            cfg["darkreader"]["copyTo"] = config.DEFAULT_COPY_TO
+        if args.off or args.path or args.default:
+            config.save(cfg)
+            darkreader.visible_export(cfg)
+        target = darkreader.copy_path(cfg)
+        print(f"omaweb: Dark Reader settings: {darkreader.settings_path()}")
+        print("omaweb: importable copy: " + (str(target) if target else
+              "off (import the file above; in the picker, Ctrl+L and type its path)"))
+        return 0
 
     if action == "list":
         sites = darkreader.user_patterns(cfg)
@@ -855,6 +877,11 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--json", action="store_true")
     r.add_argument("--path", default=None,
                    help="also write to FILE (default ~/Downloads/omaweb-darkreader.json)")
+
+    c = dr.add_parser("copy-to", help="where the importable copy goes (default ~/Downloads)")
+    c.add_argument("path", nargs="?", help="new location for the copy")
+    c.add_argument("--off", action="store_true", help="no copy; import the file in ~/.local/share")
+    c.add_argument("--default", action="store_true", help="back to ~/Downloads")
 
     lst = dr.add_parser("list", help="list sites kept unthemed")
     lst.add_argument("--json", action="store_true")

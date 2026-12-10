@@ -20,12 +20,19 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "theme": "auto",
     "overrides": {},
     "darkreader": {
+        # Where the importable copy goes: Dark Reader's file picker hides
+        # dot folders, so the default is Downloads. "" keeps only the copy in
+        # ~/.local/share/omaweb/darkreader.json.
+        "copyTo": "~/Downloads/omaweb-darkreader.json",
         # Sites that should stay unthemed even though no OmaWeb style paints
         # them.  These are merged into the generated Dark Reader disabledFor
         # list, so the opt-out survives every settings import.
         "unthemed": [],
     },
 }
+
+
+DEFAULT_COPY_TO = "~/Downloads/omaweb-darkreader.json"
 
 
 def default_config() -> dict[str, Any]:
@@ -52,11 +59,14 @@ def normalize(raw: Any) -> dict[str, Any]:
             if value and value not in unthemed:
                 unthemed.append(value)
 
+    copy_to = dr.get("copyTo") if isinstance(dr, dict) else None
+    copy_to = copy_to.strip() if isinstance(copy_to, str) else DEFAULT_COPY_TO
+
     return {
         "version": 1,
         "theme": theme,
         "overrides": overrides,
-        "darkreader": {"unthemed": unthemed},
+        "darkreader": {"unthemed": unthemed, "copyTo": copy_to},
     }
 
 

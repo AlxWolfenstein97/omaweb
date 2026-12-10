@@ -271,13 +271,25 @@ def write_settings(settings: dict[str, Any]) -> Path:
     return path
 
 
-def visible_export() -> Path | None:
+def copy_path(cfg: dict | None = None) -> Path | None:
+    """Where the importable copy goes (config darkreader.copyTo), or None."""
+    from . import config
+    cfg = cfg if cfg is not None else config.load()
+    value = (cfg.get("darkreader") or {}).get("copyTo", config.DEFAULT_COPY_TO)
+    if not value:
+        return None
+    target = Path(value).expanduser()
+    if value == config.DEFAULT_COPY_TO and not target.parent.is_dir():
+        target = util.home() / SETTINGS_NAME
+    return target
+
+
+def visible_export(cfg: dict | None = None) -> Path | None:
     """A copy in a non-hidden folder so Dark Reader's file picker can see it."""
     src = settings_path()
-    if not src.exists():
+    target = copy_path(cfg)
+    if not src.exists() or target is None:
         return None
-    downloads = util.home() / "Downloads"
-    target = (downloads if downloads.is_dir() else util.home()) / SETTINGS_NAME
     try:
         content = src.read_text(encoding="utf-8")
         if not target.exists() or target.read_text(encoding="utf-8") != content:
