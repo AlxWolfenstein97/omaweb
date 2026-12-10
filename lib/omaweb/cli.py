@@ -289,6 +289,13 @@ def cmd_sync(args: argparse.Namespace) -> int:
     and Dark Reader is installed, say so once.
     """
     index = build.apply(quiet=True, no_fetch=True)
+    # Copies installed before 1.1.5 never update by themselves; fix them once,
+    # quietly, when the build is newer and sudo needs no password.
+    try:
+        webext.build()
+        webext.unstrand(browser.detect(), interactive=False)
+    except Exception:
+        pass
     cfg = config.load()
     before = util.read_json(darkreader.settings_path(), None)
     settings = darkreader.build_settings(index, cfg)
@@ -509,7 +516,8 @@ def cmd_browser(args: argparse.Namespace) -> int:
         for row in info["browsers"]:
             print(f"{row['browser']:<12} policy {row['policy']:<11} "
                   f"host {'yes' if row['host'] else 'no':<4} "
-                  f"{'installed' if row['installed'] else 'not installed yet (restart the browser)'}")
+                  f"{'installed' if row['installed'] else 'not installed yet (restart the browser)'}"
+                  + ("; stuck on an old version — run: omaweb browser install" if row.get("stranded") else ""))
         return 0
 
     if args.action == "install":
@@ -519,14 +527,19 @@ def cmd_browser(args: argparse.Namespace) -> int:
         policy = [] if args.no_policy else webext.install_policy(
             browsers, interactive=sys.stdin.isatty() and not args.quiet)
         legacy = browser.unwire(LEGACY_ASSET_DIR, list(browser.FLAG_FILES))
+        renewed = [] if args.no_policy else webext.unstrand(
+            browsers, interactive=sys.stdin.isatty() and not args.quiet)
         if args.json:
-            _print_json({"build": built, "hosts": hosts, "policy": policy, "legacy": legacy})
+            _print_json({"build": built, "hosts": hosts, "policy": policy, "legacy": legacy,
+                         "reinstalled": renewed})
             return 0
         if not args.quiet:
             print(f"omaweb: extension {built['id']} {built['version']}"
                   + (" (repacked)" if built["rebuilt"] else ""))
             for row in policy:
                 print(f"omaweb: policy {row['state']:<9} {row['dir']}")
+            for name in renewed:
+                print(f"omaweb: reinstalled the extension in {name} so it updates from now on")
             if any(row["changed"] for row in legacy):
                 print("omaweb: removed the old --load-extension flag from browser flag files")
         return 1 if any("needs sudo" in row["state"] for row in policy) else 0
