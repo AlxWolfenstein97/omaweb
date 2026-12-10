@@ -12,8 +12,7 @@ and open tabs repaint by themselves, no reload needed.**
 OmaWeb works in Google Chrome, which Omarchy installs, and in Chromium, Brave
 and Edge. Firefox, Zen and LibreWolf aren't supported (see Good to know).
 
-OmaWeb is on the [Omarchy plugin marketplace](https://plugins.omarchy.org/plugin.html?id=io.github.alxwolfenstein97.omaweb)
-as a manual setup. Paste this into a terminal:
+Paste this into a terminal:
 
 ```bash
 omarchy plugin add https://github.com/AlxWolfenstein97/omaweb.git --enable
