@@ -167,6 +167,12 @@ Install
 from the Chrome Web Store. OmaWeb does not install or modify it. The Arch
 `extra/dark-reader` package trails the store release.
 
+If the store page or Dark Reader's first run offers extra theme options, pick
+the device or system default and leave the rest alone. Omarchy already sets
+Chrome's own colors, and OmaWeb's import sets Dark Reader's colors to match
+the Catppuccin recipe that paints everything else. Extra Dark Reader themes
+would fight both and drift from the rest of your desktop.
+
 ### Generate and import the theme
 
 ```bash
