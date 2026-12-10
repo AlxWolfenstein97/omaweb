@@ -32,6 +32,7 @@ there is an optional Dark Reader settings file generated from the same theme.
 - **Theme mixing, like the other Oma plugins.** Pin the browser to any
   installed theme while the desktop stays where it is: `omaweb theme use
   tokyo-night`, the same move as `omahud set`, `omacursor set` or `omavt set`.
+  Using the desktop's own theme unpins, so OmaWeb follows the next switch again.
 - **Fresh styles without effort.** After `omarchy update`, OmaWeb checks for a
   newer Catppuccin bundle at most once a week and rebuilds when it changed.
 - **An optional Dark Reader bridge** for sites Catppuccin does not cover, in
@@ -367,7 +368,7 @@ palette without flipping the whole machine.
 omaweb theme list              # installed Omarchy themes
 omaweb theme use tokyo-night    # pin OmaWeb to Tokyo Night
 omaweb theme show              # what OmaWeb is rendering, and why
-omaweb theme auto              # follow the desktop again
+omaweb theme auto              # follow the desktop again (so does using the desktop's own theme)
 ```
 
 The pin lives in `config.json` as `"theme": "tokyo-night"`. A theme switch still

@@ -721,6 +721,15 @@ check(index["theme"]["name"] == "omaweb-check-dark", "auto follows the desktop a
 check(index["theme"]["mode"] == "light", "auto follows the desktop mode")
 PY
 
+"$bin" theme use omaweb-check-alt --quiet >/dev/null 2>&1 || bad "re-pin before desktop pick"
+if "$bin" theme use omaweb-check-dark --quiet &&
+  python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1]))["theme"] == "auto" else 1)' \
+    "$XDG_CONFIG_HOME/omaweb/config.json"; then
+  ok "using the desktop's own theme unpins (follows again)"
+else
+  bad "using the desktop's own theme left a pin"
+fi
+
 note "portable state"
 python3 - "$here" "$tmp/state-bundle.json" <<'PY' || fail=1
 import json, pathlib, sys

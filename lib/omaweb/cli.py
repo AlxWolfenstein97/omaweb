@@ -596,13 +596,18 @@ def cmd_theme(args: argparse.Namespace) -> int:
         cfg["theme"] = palette.AUTO
     else:
         name = args.name.strip()
-        if not palette.find_theme(name):
+        # Picking the desktop's own theme unpins, like the picker plugins:
+        # OmaWeb then follows the next theme switch instead of staying behind.
+        if name == util.theme_name():
+            cfg["theme"] = palette.AUTO
+        elif not palette.find_theme(name):
             print(f"omaweb: no installed theme named {name!r}", file=sys.stderr)
             available = palette.available_themes()
             if available:
                 print("omaweb: available: " + ", ".join(available), file=sys.stderr)
             return 2
-        cfg["theme"] = name
+        else:
+            cfg["theme"] = name
 
     config.save(cfg)
     if not args.no_apply:
