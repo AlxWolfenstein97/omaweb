@@ -160,6 +160,13 @@ part of the automatic theme hook, because Dark Reader keeps its settings in
 private extension storage and has no external control API. Its settings import
 is a manual step.
 
+Dark Reader pages look close to OmaWeb's but not the same. Dark Reader only
+takes your theme's background, text and selection colors, and shifts each
+site's own colors toward them. On archlinux.org under Hackerman, for example,
+the links stay a light blue where GitHub's are Hackerman's green, and the text
+comes out slightly bluer. Dark Reader has no setting for accent or link colors,
+so that difference is expected.
+
 ### Install Dark Reader
 
 Install
