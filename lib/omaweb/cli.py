@@ -208,10 +208,7 @@ def cmd_reset(args: argparse.Namespace) -> int:
     print(f"omaweb: cleared {len(overrides)} style override(s) and "
           f"{len(unthemed)} Dark Reader opt-out(s)")
     print("omaweb: every style is enabled again; reload open pages")
-    print(f"omaweb: Dark Reader settings: {out}")
-    if extra and extra != out:
-        print(f"omaweb: copy: {extra}")
-    print("omaweb: import it in Dark Reader → Settings → Advanced → Import Settings")
+    _tell_reader(out, extra)
     return 0
 
 
@@ -265,6 +262,18 @@ def _style_patterns(index: dict, style_id: str) -> list[str]:
             if pattern not in patterns:
                 patterns.append(pattern)
     return patterns
+
+
+def _tell_reader(out: Path, extra: Path | None) -> None:
+    """After a per-site change: OmaWeb's own reader follows by itself; the
+    Dark Reader extension needs the file imported again."""
+    if reader.engines()["reader"]:
+        print("omaweb: OmaWeb's reader follows; open tabs repaint in a second or two")
+        return
+    print(f"omaweb: Dark Reader settings: {out}")
+    if extra and extra != out:
+        print(f"omaweb: copy: {extra}")
+    print("omaweb: import it in Dark Reader → Settings → Advanced → Import Settings")
 
 
 def _dark_reader_installed() -> bool:
@@ -412,10 +421,7 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
             })
             return 0
         print(f"omaweb: removed {pattern} from the Dark Reader opt-outs")
-        print(f"omaweb: Dark Reader settings: {out}")
-        if extra and extra != out:
-            print(f"omaweb: copy: {extra}")
-        print("omaweb: import it in Dark Reader → Settings → Advanced → Import Settings")
+        _tell_reader(out, extra)
         return 0
 
     if action == "restore":
@@ -450,10 +456,7 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
             print(f"omaweb: {len(covering)} OmaWeb style(s) already enabled for {pattern}")
         else:
             print(f"omaweb: no OmaWeb style covers {pattern}")
-        print(f"omaweb: Dark Reader settings: {out}")
-        if extra and extra != out:
-            print(f"omaweb: copy: {extra}")
-        print("omaweb: import it in Dark Reader → Settings → Advanced → Import Settings")
+        _tell_reader(out, extra)
         return 0
 
     covering = _darkreader_covered(index, site)
@@ -492,10 +495,7 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
         print(f"omaweb: Dark Reader now owns {pattern}")
     else:
         print(f"omaweb: {pattern} stays unthemed; Dark Reader is off there")
-    print(f"omaweb: Dark Reader settings: {out}")
-    if extra and extra != out:
-        print(f"omaweb: copy: {extra}")
-    print("omaweb: import it in Dark Reader → Settings → Advanced → Import Settings")
+    _tell_reader(out, extra)
     return 0
 
 

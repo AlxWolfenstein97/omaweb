@@ -2,8 +2,10 @@
 
 **Your desktop follows your Omarchy theme, but websites don't. OmaWeb paints
 GitHub, Wikipedia, YouTube, Reddit, Hacker News and many more sites in your
-theme's colors, using Catppuccin's well-loved website styles. Switch themes
-and open tabs repaint by themselves, no reload needed.**
+theme's colors, using Catppuccin's well-loved website styles. Every other
+site gets Dark Reader's engine, run by OmaWeb in the same colors, with links
+on your accent. Switch themes and open tabs repaint by themselves, no reload
+needed.**
 
 ![OmaWeb on Hackerman: catppuccin/userstyles, crates.io, Hacker News and Wikipedia](preview.png)
 
@@ -21,8 +23,9 @@ omarchy plugin add https://github.com/AlxWolfenstein97/omaweb.git --enable
 
 The second line asks before it keeps the sites in step with theme switches.
 It installs the small style compiler it needs (`npm`, then LESS in your home
-folder), builds the styles for your current theme, and asks for your password
-once to tell your browser about OmaWeb's extension. Add `--yes` to answer yes
+folder), downloads Dark Reader's engine, builds the styles for your current
+theme, and asks for your password once to tell your browser about OmaWeb's
+extension. Add `--yes` to answer yes
 to everything.
 
 Then **restart your browser once.** That's it: the styled sites now follow
@@ -57,51 +60,58 @@ Gmail and ChatGPT.
 
 ![OmaWeb on Catppuccin Latte: Wikipedia, GitHub, crates.io and docs.rs](preview-latte.png)
 
-## Sites OmaWeb doesn't know: Dark Reader
+## Every other site: the reader
 
-Sites with no Catppuccin style stay as the site made them. For those, you can
-add [Dark Reader](https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh)
-from the Chrome Web Store, and give it your theme's colors:
+Sites with no Catppuccin style get Dark Reader's engine instead, run by
+OmaWeb itself in your theme's colors. Nothing to install or import: theme
+switches repaint these tabs too. OmaWeb keeps Dark Reader's engine and its
+list of per-site fixes up to date on the same weekly schedule as the styles.
 
-1. Install Dark Reader. (If the store asks how it should look, pick **Device
-   default**.)
-2. Make a settings file from your theme:
+OmaWeb also adds the Catppuccin way of placing colors on top: links and other
+blues land on your accent, a site's reds, greens and yellows on your theme's
+own, and tinted panels keep Dark Reader's darkness in your theme's hues. Grays
+stay with Dark Reader.
 
-   ```bash
-   omaweb darkreader export
-   ```
-
-3. In Dark Reader, open **Settings > Advanced > Import Settings** and pick
-   `omaweb-darkreader.json` in your Downloads folder.
-
-The file also tells Dark Reader to stay off every site OmaWeb already paints,
-so the two never fight. Dark Reader has no way for other programs to change
-its settings, so after a theme switch OmaWeb makes a fresh file and sends you
-a notification: import it again when you see it. With more than one browser
-profile, import it in each.
-
-**Dark Reader pages look close to OmaWeb's, but not the same.** Dark Reader
-only takes your theme's background, text and selection colors, and shifts
-each site's own colors toward them. On archlinux.org under Hackerman, for
-example, the links stay light blue where GitHub's are Hackerman green. That's
-expected: Dark Reader has no setting for link or accent colors.
+Each page gets one engine, never both: a Catppuccin style if one covers it,
+the reader otherwise.
 
 **Choosing per site:**
 
-| You want | Run this, then import the file again |
-|----------|--------------------------------------|
-| Dark Reader to paint a site OmaWeb covers | `omaweb darkreader take <site>` |
-| OmaWeb to paint it again | `omaweb darkreader restore <site>` |
+| You want | Run this |
+|----------|----------|
+| The reader to paint a site a Catppuccin style covers | `omaweb darkreader take <site>` |
+| The Catppuccin style back | `omaweb darkreader restore <site>` |
 | Neither to touch a site | `omaweb darkreader unthemed <site>` |
 | Start over: every style on, no exceptions | `omaweb reset` |
 
-`omaweb darkreader list` shows the sites you left unthemed.
+`omaweb darkreader list` shows the sites you left unthemed. Open tabs follow
+within a second or two.
+
+### The two engines
+
+`omaweb engine` shows both. Each has its own switch:
+
+```bash
+omaweb engine styles off    # no Catppuccin styles; the reader paints every site
+omaweb engine reader off    # styles only; other sites stay as they are
+omaweb engine reader auto   # the default (see below)
+```
+
+**Already use Dark Reader or Stylus?** On `auto`, the reader stays off while
+the Dark Reader extension is installed in your browser, so the two never
+paint the same page, and comes on by itself if you remove it. To keep your
+own Dark Reader in your theme's colors, `omaweb darkreader export` writes a
+settings file to import in **Settings > Advanced > Import Settings**. OmaWeb
+makes a fresh one on every theme switch and sends a notification; with more
+than one browser profile, import it in each. If Stylus has Catppuccin styles
+of its own, turn one side off: `omaweb engine styles off`, or the styles in
+Stylus. `omaweb doctor` points it out.
 
 ## Turn it off or remove it
 
 | You want to | Do this |
 |-------------|---------|
-| Stop painting, keep it installed | `omaweb disable --all` |
+| Stop painting, keep it installed | `omaweb disable --all` and `omaweb engine reader off` |
 | Remove OmaWeb completely | `~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaweb/uninstall.sh --yes` |
 
 Removing it asks for your password to take the extension back out of your
@@ -121,7 +131,11 @@ touched.
 - **Theme switches work offline.** The styles are downloaded once and checked
   for updates at most once a week, after `omarchy update`.
 - **A style broken by a site's redesign** gets fixed upstream by Catppuccin.
-  Turn it off with `omaweb disable <style>` until then.
+  Turn it off with `omaweb disable <style>` until then; the reader takes
+  that site over.
+- **Sites with their own dark mode** get a light touch from the reader:
+  Dark Reader's extension can leave those alone, but its engine can't tell.
+  `omaweb darkreader unthemed <site>` leaves one as the site made it.
 - **If pages stay plain after installing,** restart the browser and run
   `omaweb doctor`: it checks every piece and says what's missing.
 
@@ -139,7 +153,7 @@ longer story of the family.
 <details>
 <summary><strong>How it works</strong> (for marketplace review and the curious)</summary>
 
-### Three pieces
+### Four pieces
 
 1. **The compiler.** `omaweb apply` downloads Catppuccin's `import.json`
    bundle of [userstyles](https://github.com/catppuccin/userstyles) once
@@ -151,11 +165,29 @@ longer story of the family.
    browser starts when the extension asks. It sends the index, serves the CSS
    files named in it and nothing else, and tells the extension when a
    rebuild rewrites the index.
-3. **The extension,** `extension/` in this repository (about 200 lines of
+3. **The extension,** `extension/` in this repository (about 320 lines of
    JavaScript). It matches each page against the index the way Stylus does,
    and adds the CSS after the page's own stylesheets, as Stylus does, so the
    style wins ties. When the host reports a new index, it swaps the CSS in
    every open tab: that's the live repaint.
+4. **The reader,** Dark Reader's dynamic engine. `omaweb engine fetch` (and
+   the weekly refresh) downloads the `darkreader` package from npm into
+   `~/.local/share/omaweb/reader/`, checks it against npm's sha512 integrity
+   value before keeping it, and takes Dark Reader's
+   `dynamic-theme-fixes.config` from its GitHub repository, as Dark Reader's
+   own extension does. The engine is packed into the extension next to its
+   license. On a page no style covers, the extension runs it with the
+   theme's colors and the site's fix, which the host picks the way Dark
+   Reader does. A new engine version goes out as a new extension build
+   (1.2.0.1, 1.2.0.2, ...), so the browser updates it on its own.
+
+   **The accent patch.** Dark Reader only takes a background and a text
+   color. While packing, OmaWeb wraps Dark Reader's three color functions
+   (text, background, border): a colored text becomes the theme's color for
+   its hue (blues and purples the accent, as Catppuccin's styles put links),
+   and a colored background or border keeps Dark Reader's lightness with the
+   theme's hue. If a Dark Reader update renames those functions, the engine
+   ships unpatched and `omaweb doctor` says so.
 
 The extension is packed and signed on your machine with a key that never
 leaves it (`~/.local/share/omaweb/webext/key.pem`, mode 0600), so its id is
@@ -183,6 +215,7 @@ installs the extension on its next start, and a newer pack on a later start.
   itself via `omarchy-pkg-add` if missing: Omarchy ships Node without it).
 - **`~/.config/omaweb/config.json`:** your choices (see below).
 - **A link** to `omaweb` in `~/.local/bin`.
+- **Dark Reader's engine and fixes** in `~/.local/share/omaweb/reader/`.
 - **With Dark Reader installed,** `~/.local/share/omaweb/darkreader.json` and
   a visible copy for its file picker, by default
   `~/Downloads/omaweb-darkreader.json` (`omaweb darkreader copy-to` moves it
@@ -196,12 +229,15 @@ installs the extension on its next start, and a newer pack on a later start.
   "version": 1,
   "theme": "auto",
   "overrides": { "twitter": false },
+  "engines": { "styles": true, "reader": "auto" },
   "darkreader": { "unthemed": [] }
 }
 ```
 
 - `theme`: `auto` follows the desktop; a theme name pins the web to it.
 - `overrides`: per-style on or off. Missing styles are on.
+- `engines`: the two switches. `reader` is `true`, `false` or `auto` (on
+  unless the Dark Reader extension is installed in a browser profile).
 - `darkreader.unthemed`: sites both engines stay off. It's merged into every
   export, so a Dark Reader import can't wipe it.
 
@@ -210,6 +246,9 @@ installs the extension on its next start, and a newer pack on a later start.
 holds no credentials, but it does name sites you care about.
 
 ### The Dark Reader file
+
+Only for people who keep the Dark Reader extension instead of the reader.
+It holds:
 
 - the theme's background and text, its muted shade for selection (the
   surface2 slot Catppuccin's own Dark Reader recipe uses) and `surface1` for
@@ -246,8 +285,17 @@ uses its own.
 - **Nobody else can publish an update** to your OmaWeb extension: the
   signing key stays on this machine.
 - **Small permissions:** `nativeMessaging`, `scripting` and `webNavigation`,
-  plus host access to add CSS. No content scripts, network requests or
-  storage.
+  plus host access to add CSS and the reader. No storage, no remote code
+  loading: the reader is the engine packed into the extension on this
+  machine.
+- **The reader's one network path.** Dark Reader reads cross-site
+  stylesheets and images to recolor them, which a page itself may not
+  fetch. The page's copy of the engine asks OmaWeb's background worker,
+  which fetches only `http`, `https` and `data` addresses, without cookies,
+  and hands back the bytes. Only OmaWeb's own scripts can ask it; pages
+  can't.
+- **The engine is checked.** The npm download must match npm's published
+  sha512 integrity value, or it's thrown away and the last good copy stays.
 - **The bundle is data, not code.** The palette library is inlined instead of
   imported, and OmaWeb rejects `@plugin`, inline JavaScript, file-reading
   functions (`data-uri()`, `image-size()`) and any import that isn't plain
@@ -270,7 +318,8 @@ browser, whether the policy is current, the host is registered and the
 extension installed. The policy covers every profile of a browser.
 
 `uninstall.sh` removes the policy files (`sudo`), host registrations, both
-hooks, the packed extension and key, the built styles and the `omaweb` link,
+hooks, the packed extension and key, the built styles, Dark Reader's engine
+and the `omaweb` link,
 and keeps your config. `--yes` also removes `~/.config/omaweb` and the plugin.
 
 `omarchy plugin disable` stops the shell service only: the theme hook keeps
@@ -291,6 +340,7 @@ omaweb enable | disable <style>... | --all
 omaweb match <url> [--all]
 omaweb reset [--dry-run] [--yes] [--json] [--path FILE]
 omaweb theme show | list | use <name> | auto
+omaweb engine [show] [--json] | styles on|off | reader on|off|auto | fetch
 omaweb state export [FILE] | import FILE [--replace]
 omaweb darkreader export | take | restore | unthemed <site> [--remove] | list | copy-to [PATH] [--off] [--default]
 omaweb browser detect | status [--json] | install [--no-policy] [--quiet] | remove [--keep-files]
@@ -305,7 +355,9 @@ never changes a style on its own.
 `check.sh` builds into a temporary folder and never writes a real policy: it
 covers the compiler, the LESS guard, the host protocol (index, chunked CSS,
 refused paths, live push), the extension pieces (key, id, policy, host
-registration), the 1.0 cleanup, the Dark Reader export, enable and disable,
+registration), the 1.0 cleanup, the Dark Reader export, the reader (fixes parsing and
+picking, Dark Reader's site patterns, the accent patch, engine switches,
+skipped sites), enable and disable,
 the bundle diff, theme pinning and the state file. CI runs it on every push.
 
 ### Credits
@@ -314,8 +366,9 @@ the bundle diff, theme pinning and the state file. CI runs it on every push.
   styles themselves. OmaWeb only recolors them.
 - [Stylus](https://github.com/openstyles/stylus): OmaWeb matches addresses
   the way Stylus does, so Catppuccin's sections behave the same.
-- [Dark Reader](https://github.com/darkreader/darkreader): the optional
-  engine for everything else.
+- [Dark Reader](https://github.com/darkreader/darkreader) (MIT): the engine
+  and the per-site fixes for everything else. OmaWeb runs them unchanged
+  apart from the accent patch.
 - [Omarchy](https://omarchy.org/): the theme pipeline and hooks.
 
 </details>

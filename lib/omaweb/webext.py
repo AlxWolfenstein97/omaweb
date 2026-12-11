@@ -144,7 +144,7 @@ def build() -> dict[str, Any]:
              and crx_path().exists() and updates_path().exists())
     # The browser only takes a build with a higher version, and the engine
     # updates between plugin releases, so every new build adds one to a
-    # fourth number: 1.1.6.1, 1.1.6.2, ... A plugin release starts a higher
+    # fourth number: 1.2.0.1, 1.2.0.2, ... A plugin release starts a higher
     # base, which still sorts above.
     serial_path = root() / "build.serial"
     try:
