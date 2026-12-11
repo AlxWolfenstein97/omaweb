@@ -267,6 +267,13 @@ ld, ok = reader.patch_script(sample + "        const m = c.match(\n            "
 check(ok and reader.LIGHT_DARK[1] in ld and reader.LIGHT_DARK[0] not in ld,
       "reader: light-dark() takes hex colors")
 check(reader.patch_script(sample)[1], "reader: the accent patch applies without the light-dark() line")
+from omaweb import fixes as fixmod
+twin = fixmod.opposite({"base": "#1e1e2e", "text": "#cdd6f4", "crust": "#11111b", "blue": "#89b4fa"})
+check(twin["base"] > "#d" and twin["text"] < "#4" and twin["crust"] < twin["base"],
+      "fixes: the made-up light twin of a dark theme")
+css = fixmod.roles_css({"base": "#1e1e2e", "text": "#cdd6f4"}, "dark")
+check("--omaweb-dark-base:#1e1e2e" in css and "--omaweb-light-base:#" in css and "--omaweb-base:#1e1e2e" in css,
+      "fixes: roles per mode, the theme's own and its twin")
 half = reader.patch_script(sample + "const schemeColor = isSystemDarkModeEnabled()\n    ? match[3]\n    : match[1];\n")[0]
 check("const schemeColor = match[1];" in half, "reader: light-dark() takes the light half")
 check(set(reader.theme(index)["omawebRoles"]) == set(reader.SNAP_ROLES),

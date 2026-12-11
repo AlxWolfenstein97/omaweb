@@ -201,11 +201,74 @@ def load() -> list[dict[str, Any]]:
     return out
 
 
-def roles_css(roles: dict[str, str]) -> str:
-    """The theme's roles as --omaweb-* variables, accent included."""
-    pairs = {**roles, "accent": roles.get("mauve", "")}
-    body = ";".join(f"--omaweb-{k}:{v}" for k, v in sorted(pairs.items()) if v)
-    return f":root{{{body}}}\n"
+_GRAYS = ("crust", "mantle", "base", "surface0", "surface1", "surface2", "overlay0",
+          "overlay1", "overlay2", "subtext0", "subtext1", "text", "muted")
+_DEEP = ("crust", "mantle")  # deeper panels than base, in light and dark themes alike
+
+
+def _hsl(c: str) -> tuple[float, float, float] | None:
+    import colorsys
+    c = c.strip().lstrip("#")
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", c):
+        return None
+    r, g, b = (int(c[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    return h, s, l
+
+
+def _hex(h: float, s: float, l: float) -> str:
+    import colorsys
+    r, g, b = colorsys.hls_to_rgb(h, max(0.0, min(1.0, l)), s)
+    return "#" + "".join(f"{round(v * 255):02x}" for v in (r, g, b))
+
+
+def opposite(roles: dict[str, str]) -> dict[str, str]:
+    """A made-up twin of the theme in the other mode, from its own colors:
+    the gray ramp laid between a light or dark base and text (crust and mantle stay a
+    step deeper than base, as in Catppuccin's light flavor), the colors keep
+    their hue and saturation with their lightness mirrored around 0.65, so
+    pastels on dark become deeper tones on light and back."""
+    base, text = _hsl(roles.get("base", "")), _hsl(roles.get("text", ""))
+    if not base or not text or abs(text[2] - base[2]) < 0.2:
+        return {}
+    # The twin's base and text at the levels light and dark themes use
+    # (Catppuccin's flavors sit near these), the grays in between in step.
+    to_light = base[2] < text[2]
+    new_base, new_text = (0.93, 0.25) if to_light else (0.15, 0.85)
+    scale = (new_text - new_base) / (text[2] - base[2])
+    out = {}
+    for name, value in roles.items():
+        hsl = _hsl(value)
+        if not hsl:
+            continue
+        h, s, l = hsl
+        if name in _DEEP:
+            l = new_base - abs(base[2] - l)
+        elif name in _GRAYS:
+            l = new_base + (l - base[2]) * scale
+        else:
+            l = min(0.8, max(0.7, 1.3 - l)) if not to_light else min(0.55, max(0.4, 1.3 - l))
+        # Keep the color's chroma, not its HSL saturation, which swells
+        # near black and white.
+        chroma = s * (1 - abs(2 * hsl[2] - 1))
+        room = 1 - abs(2 * l - 1)
+        out[name] = _hex(h, min(1.0, chroma / room) if room > 0 else 0.0, l)
+    return out
+
+
+def roles_css(roles: dict[str, str], mode: str = "dark") -> str:
+    """The theme's roles as --omaweb-* variables, accent included, and the
+    same roles per mode: --omaweb-<mode>-* is the theme itself in its own
+    mode and the made-up twin in the other, for fixes that paint a site in
+    the mode the site was set to."""
+    flip = opposite(roles)
+    own, other = ("light", "dark") if mode == "light" else ("dark", "light")
+    sets = {"": roles, f"{own}-": roles, f"{other}-": flip}
+    parts = []
+    for prefix, group in sets.items():
+        pairs = {**group, "accent": group.get("mauve", "")}
+        parts += [f"--omaweb-{prefix}{k}:{v}" for k, v in sorted(pairs.items()) if v]
+    return ":root{" + ";".join(parts) + "}\n"
 
 
 def matches(url: str, rules: list[dict[str, Any]]) -> bool:

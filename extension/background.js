@@ -451,7 +451,9 @@ async function paintReader(target, wanted, before) {
 
 function styleCheck(target) {
   if (!rolesCss) return Promise.resolve();
-  const roleColors = [...rolesCss.matchAll(/--omaweb-[a-z0-9]+:(#[0-9a-fA-F]{3,8})/g)].map((m) => m[1]);
+  // The theme's roles and its made-up twin's (--omaweb-light-*, -dark-*):
+  // a fix may paint a site set to the other mode from the twin.
+  const roleColors = [...new Set([...rolesCss.matchAll(/--omaweb-[a-z0-9-]+:(#[0-9a-fA-F]{3,8})/g)].map((m) => m[1]))];
   return chrome.scripting.executeScript({target, func: checkStyle, args: [roleColors], injectImmediately: true});
 }
 
