@@ -32,6 +32,11 @@ let rolesCss = "";
 // Known hosts skip the wait on their next page.
 const remapHosts = new Map();
 const REMAP_MIN = 15;
+// Pages (origin + path) where a Catppuccin style matched but left most of the
+// page off the theme (a logged-out landing page the style was never made
+// for): those go to the remap or the reader instead.
+const styleMisses = new Map();
+const pageKey = (url) => { try { const u = new URL(url); return u.origin + u.pathname; } catch (e) { return url; } };
 const readerCache = new Map(); // url -> Promise<{paint, fix}>
 let waiting = [];
 const cssCache = new Map(); // file -> Promise<string>
@@ -154,6 +159,7 @@ async function cssForUrl(url) {
   } catch (e) {
     return "";
   }
+  if (styleMisses.has(pageKey(url))) return "";
   const hit = blocks.filter((block) => block.matches.some((rule) => matches(rule, url, host)));
   // OmaWeb fixes for styled pages only count where a Catppuccin style paints.
   if (!hit.some((block) => !block.fix)) return "";
@@ -240,18 +246,23 @@ function remapPage(roles, min) {
     const x = c && rgba(c);
     return !x || x.a < 0.5 ? null : (0.2126 * x.r + 0.7152 * x.g + 0.0722 * x.b) / 255;
   };
-  // Is the page light or dark? The median background under a grid of points.
-  const votes = [];
-  for (let y = 60; y < innerHeight; y += 120) {
-    for (let x = 40; x < innerWidth; x += 160) {
-      for (let el = document.elementFromPoint(x, y); el; el = el.parentElement) {
-        if (/^(img|video|canvas|svg|picture|iframe)$/i.test(el.tagName)) break;
-        const l = lum(getComputedStyle(el).backgroundColor);
-        if (l != null) { votes.push(l); break; }
+  // The background under a grid of points: the topmost opaque one.
+  const backgrounds = () => {
+    const found = [];
+    for (let y = 60; y < innerHeight; y += 120) {
+      for (let x = 40; x < innerWidth; x += 160) {
+        for (let el = document.elementFromPoint(x, y); el; el = el.parentElement) {
+          if (/^(img|video|canvas|svg|picture|iframe)$/i.test(el.tagName)) break;
+          const c = getComputedStyle(el).backgroundColor;
+          if (lum(c) != null) { found.push(c); break; }
+        }
       }
     }
-  }
-  if (!votes.length) votes.push(lum(getComputedStyle(root).backgroundColor) ?? 1);
+    if (!found.length) found.push(getComputedStyle(root).backgroundColor);
+    return found;
+  };
+  // Is the page light or dark? The median of those backgrounds.
+  const votes = backgrounds().map((c) => lum(c) ?? 1);
   votes.sort((a, b) => a - b);
   const light = votes[Math.floor(votes.length / 2)] >= 0.5;
   const bgL = light ? 1 : 0.07, fgL = light ? 0.1 : 0.93;
@@ -290,13 +301,73 @@ function remapPage(roles, min) {
   const sheet = globalThis[key] || (globalThis[key] = new CSSStyleSheet());
   sheet.replaceSync(`${roles}\n:root, :root > body { ${out.join(";")} }`);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter((x) => x !== sheet), sheet];
+  // Did it take? Plenty of sites define color variables but paint the page
+  // with fixed colors. If most of the page's background is still off the
+  // theme (not a role, nor a tint close to the theme's background), undo it:
+  // Dark Reader does better there.
+  const after = getComputedStyle(root);
+  const roleColors = ["crust", "mantle", "base", "surface0", "surface1", "surface2", "overlay0", "overlay1",
+    "overlay2", "subtext0", "subtext1", "text", "accent", "red", "peach", "yellow", "green", "teal", "pink"]
+    .map((r) => rgba(after.getPropertyValue(`--omaweb-${r}`).trim())).filter(Boolean);
+  const base = rgba(after.getPropertyValue("--omaweb-base").trim());
+  const near = (a, b, d) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) <= d;
+  const seen = backgrounds().map(rgba).filter(Boolean);
+  const onTheme = seen.filter((c) => roleColors.some((r) => near(c, r, 24)) || (base && near(c, base, 70))).length;
+  if (seen.length && onTheme / seen.length < 0.75) {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sheet);
+    return -out.length;
+  }
   root.setAttribute("data-omaweb-page", light ? "light" : "dark");
   // Stylesheets that arrive after this (late links, app shells) get another look.
   if (document.readyState !== "complete" && !globalThis.__omawebRemapLoad) {
     globalThis.__omawebRemapLoad = true;
-    addEventListener("load", () => { globalThis.__omawebRemapLoad = false; remapPage(roles, min); }, {once: true});
+    addEventListener("load", () => {
+      globalThis.__omawebRemapLoad = false;
+      // Gave up on a second look: the worker hands the page to the reader.
+      if (remapPage(roles, min) <= 0) chrome.runtime.sendMessage({omaweb: "remap-failed"}).catch(() => {});
+    }, {once: true});
   }
   return out.length;
+}
+
+// Runs in the page once a style is in: after the page has loaded and settled,
+// is most of its background on the theme? If not, tell the worker.
+function checkStyle(roleColors) {
+  if (globalThis.__omawebStyleCheck) return true;
+  globalThis.__omawebStyleCheck = true;
+  const run = () => setTimeout(() => {
+    globalThis.__omawebStyleCheck = false;
+    if (!globalThis.__omawebSheet || !document.adoptedStyleSheets.includes(globalThis.__omawebSheet)) return;
+    const ctx = document.createElement("canvas").getContext("2d", {willReadFrequently: true});
+    const rgba = (c) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "#0000";
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return a < 128 ? null : {r, g, b};
+    };
+    const roles = roleColors.map(rgba).filter(Boolean);
+    const near = (a, b, d) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) <= d;
+    const seen = [];
+    for (let y = 60; y < innerHeight; y += 120) {
+      for (let x = 40; x < innerWidth; x += 160) {
+        for (let el = document.elementFromPoint(x, y); el; el = el.parentElement) {
+          if (/^(img|video|canvas|svg|picture|iframe)$/i.test(el.tagName)) break;
+          const c = rgba(getComputedStyle(el).backgroundColor);
+          if (c) { seen.push(c); break; }
+        }
+      }
+    }
+    // Styles mix their own shades from the roles: a loose match is fine.
+    const on = seen.filter((c) => roles.some((r) => near(c, r, 60))).length;
+    if (seen.length >= 10 && on / seen.length < 0.5) {
+      chrome.runtime.sendMessage({omaweb: "style-failed"}).catch(() => {});
+    }
+  }, 1500);
+  if (document.readyState === "complete") run();
+  else addEventListener("load", run, {once: true});
+  return true;
 }
 
 // Serialized on its own into the page, so it can't call remapPage.
@@ -336,6 +407,12 @@ async function paintReader(target, wanted, before) {
   return key;
 }
 
+function styleCheck(target) {
+  if (!rolesCss) return Promise.resolve();
+  const roleColors = [...rolesCss.matchAll(/--omaweb-[a-z0-9]+:(#[0-9a-fA-F]{3,8})/g)].map((m) => m[1]);
+  return chrome.scripting.executeScript({target, func: checkStyle, args: [roleColors], injectImmediately: true});
+}
+
 async function paint(tabId, frameId, url, {fresh, loaded}) {
   const key = tabId + ":" + frameId;
   const before = fresh ? null : injected.get(key);
@@ -361,6 +438,7 @@ async function paint(tabId, frameId, url, {fresh, loaded}) {
   const readerKey = wanted ? JSON.stringify([readerTheme, wanted.fix]) : "";
   if (before && before.css === css && (before.reader || "") === readerKey && !remap && !before.remap) {
     before.url = url;
+    if (css && loaded) await styleCheck(target).catch(() => {});
     return;
   }
   const imports = (css.match(IMPORT) || []).join("\n");
@@ -375,6 +453,7 @@ async function paint(tabId, frameId, url, {fresh, loaded}) {
       if (before && before.imports) await chrome.scripting.removeCSS({target, css: before.imports, origin: "AUTHOR"});
     }
     reader = await paintReader(target, wanted, before);
+    if (css && loaded) await styleCheck(target);
   } catch (e) {
     // Not ready yet (or a page extensions may not touch); onDOMContentLoaded retries.
     injected.delete(key);
@@ -411,6 +490,17 @@ function toBase64(buffer) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.omaweb === "style-failed" && sender.tab && sender.url) {
+    styleMisses.set(pageKey(sender.url), true);
+    if (styleMisses.size > 500) styleMisses.delete(styleMisses.keys().next().value);
+    paint(sender.tab.id, sender.frameId || 0, sender.url, {fresh: false, loaded: true});
+    return false;
+  }
+  if (msg && msg.omaweb === "remap-failed" && sender.tab && sender.url) {
+    try { remapHosts.set(new URL(sender.url).hostname.toLowerCase(), false); } catch (e) { return false; }
+    paint(sender.tab.id, sender.frameId || 0, sender.url, {fresh: false, loaded: true});
+    return false;
+  }
   if (!msg || msg.omaweb !== "fetch" || typeof msg.url !== "string") return false;
   if (!/^(https?|data):/.test(msg.url)) {
     sendResponse({ok: false});

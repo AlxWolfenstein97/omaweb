@@ -73,6 +73,12 @@ accent; pale tints as tints of your background. It's exact, not a guess:
 the page ends up in the same colors as your terminal and bar.
 
 A page with too few color variables (under 15) goes to the reader instead.
+Some sites keep variables but paint with fixed colors anyway, so after
+remapping OmaWeb looks at the page: if most of it didn't land on your
+theme, it backs the remap out and hands the page to the reader. A
+Catppuccin style gets the same check once the page loads, so a page the
+style wasn't written for (a logged-out front page, say) falls through to
+the remap or the reader instead of staying white.
 Pictures can't be recolored, so a photo or gradient banner stays as it is.
 `omaweb engine remap off` hands every such page to the reader.
 
