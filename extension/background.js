@@ -380,14 +380,19 @@ function checkStyle(roleColors) {
     };
     const roles = roleColors.map(rgba).filter(Boolean);
     const near = (a, b, d) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) <= d;
+    // Nothing painted under a point means the browser's own canvas shows.
+    const canvas = /dark/.test(getComputedStyle(document.documentElement).colorScheme)
+      ? {r: 18, g: 18, b: 18} : {r: 255, g: 255, b: 255};
     const seen = [];
     for (let y = 60; y < innerHeight; y += 120) {
       for (let x = 40; x < innerWidth; x += 160) {
+        let c = null;
         for (let el = document.elementFromPoint(x, y); el; el = el.parentElement) {
-          if (/^(img|video|canvas|svg|picture|iframe)$/i.test(el.tagName)) break;
-          const c = rgba(getComputedStyle(el).backgroundColor);
-          if (c) { seen.push(c); break; }
+          if (/^(img|video|canvas|svg|picture|iframe)$/i.test(el.tagName)) { c = false; break; }
+          c = rgba(getComputedStyle(el).backgroundColor);
+          if (c) break;
         }
+        if (c !== false) seen.push(c || canvas);
       }
     }
     // Styles mix their own shades from the roles: a loose match is fine.
