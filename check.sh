@@ -254,6 +254,16 @@ for url, pattern, want in [
     ("https://example.com/x", "/example\\.com/x/", True),
 ]:
     check(reader.url_matches(url, pattern) is want, f"reader: {pattern} vs {url}")
+sample = ("x;\n    function _modifyBackgroundColor(rgb, theme) {\n        return 1;\n    }\n"
+          "    function _modifyForegroundColor(rgb, theme) {\n        return 2;\n    }\n"
+          "    function _modifyBorderColor(rgb, theme) {\n        return 3;\n    }\n")
+patched, ok = reader.patch_script(sample)
+check(ok and patched.count("__omawebSnap(") == 4 and "function __omawebHSL" in patched,
+      "reader: accent patch wraps the three color functions")
+check(reader.patch_script("no anchors here") == ("no anchors here", False),
+      "reader: accent patch leaves a changed engine alone")
+check(set(reader.theme(index)["omawebRoles"]) == set(reader.SNAP_ROLES),
+      "reader: theme carries the Catppuccin roles")
 config.set_unthemed("skipme.test", True)
 host = Index(); host.load()
 check(host.engines["reader"], "reader: auto turns on without the Dark Reader extension")

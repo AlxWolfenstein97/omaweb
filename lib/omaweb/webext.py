@@ -132,7 +132,7 @@ def build() -> dict[str, Any]:
              if p.is_file() and p.name != "manifest.json"}
     # Dark Reader's engine, with its license, when OmaWeb has fetched it.
     if reader.available():
-        files["darkreader.js"] = reader.script_path().read_bytes()
+        files["darkreader.js"], _patched = reader.packed_script()
         license_file = reader.root() / "LICENSE"
         if license_file.exists():
             files["darkreader.LICENSE"] = license_file.read_bytes()

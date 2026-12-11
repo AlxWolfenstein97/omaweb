@@ -203,12 +203,118 @@ def engines(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
 
 # --------------------------------------------------------------------------- theme
 
+# The Catppuccin roles the accent patch snaps colors to. OmaWeb's palette puts
+# the theme accent in mauve, as every OmaWeb style uses it (@accentColor: mauve).
+SNAP_ROLES = ("red", "peach", "yellow", "green", "teal", "mauve", "pink")
+
+
 def theme(index: dict[str, Any]) -> dict[str, Any]:
-    """The engine's theme: the colours the Dark Reader export uses."""
-    scheme = darkreader._scheme(index.get("theme") or {})  # noqa: SLF001
+    """The engine's theme: the colours the Dark Reader export uses, plus the
+    theme's Catppuccin roles for the accent patch."""
+    info = index.get("theme") or {}
+    scheme = darkreader._scheme(info)  # noqa: SLF001
     mode = scheme.pop("mode")
-    return {"mode": mode, "engine": "dynamicTheme", "styleSystemControls": mode == 1,
-            **{k: v for k, v in scheme.items() if v}}
+    roles = info.get("roles") or {}
+    snap = {role: roles[role] for role in SNAP_ROLES if roles.get(role)}
+    out = {"mode": mode, "engine": "dynamicTheme", "styleSystemControls": mode == 1,
+           **{k: v for k, v in scheme.items() if v}}
+    if len(snap) == len(SNAP_ROLES):
+        out["omawebRoles"] = snap
+    return out
+
+
+# --------------------------------------------------------------------------- accent patch
+#
+# Dark Reader only knows a background and a text color, and shifts each site's
+# own colors toward them: a light-blue link stays light blue. The Catppuccin
+# recipe instead gives each kind of color a palette role, with links on the
+# accent. This patch wraps Dark Reader's three color functions: a colored
+# (not gray) text becomes the theme's role color for its hue, blues and
+# purples (links, visited links) the accent; a colored background or border
+# keeps Dark Reader's lightness but takes the role's hue. Grays are left to
+# Dark Reader. Applied when the extension is packed, so it follows every
+# engine update; if Dark Reader renames these functions the engine ships
+# unpatched and `omaweb doctor` says so.
+
+PATCH_TARGETS = {
+    "text": "function _modifyForegroundColor(rgb, theme) {",
+    "background": "function _modifyBackgroundColor(rgb, theme) {",
+    "border": "function _modifyBorderColor(rgb, theme) {",
+}
+
+PATCH_HELPER = r"""
+    function __omawebHSL(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+        if (max === min) return {h: 0, s: 0, l};
+        const d = max - min, s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        let h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        return {h: h * 60, s, l};
+    }
+    function __omawebRGB(h, s, l) {
+        const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+        const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+        return [f(0), f(8), f(4)];
+    }
+    function __omawebParse(c) {
+        if (c[0] === "#") {
+            const n = parseInt(c.slice(1, 7), 16);
+            return {r: n >> 16 & 255, g: n >> 8 & 255, b: n & 255, a: 1};
+        }
+        const m = c.match(/[\d.]+/g) || [];
+        return {r: +m[0] || 0, g: +m[1] || 0, b: +m[2] || 0, a: m[3] == null ? 1 : +m[3]};
+    }
+    function __omawebRole(h) {
+        if (h < 15 || h >= 345) return "red";
+        if (h < 40) return "peach";
+        if (h < 70) return "yellow";
+        if (h < 165) return "green";
+        if (h < 195) return "teal";
+        if (h < 320) return "mauve";
+        return "pink";
+    }
+    function __omawebSnap(kind, rgb, theme, color) {
+        const roles = theme && theme.omawebRoles;
+        if (!roles || typeof color !== "string") return color;
+        const src = __omawebHSL(rgb.r, rgb.g, rgb.b);
+        if (src.s < 0.24 || src.l < 0.12 || src.l > 0.95) return color;
+        const role = __omawebParse(roles[__omawebRole(src.h)] || "");
+        const out = __omawebParse(color);
+        let r, g, b;
+        if (kind === "text") {
+            [r, g, b] = [role.r, role.g, role.b];
+        } else {
+            const want = __omawebHSL(role.r, role.g, role.b);
+            const have = __omawebHSL(out.r, out.g, out.b);
+            [r, g, b] = __omawebRGB(want.h, Math.min(have.s, want.s), have.l);
+        }
+        const a = out.a;
+        if (a === 1) return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+        return `rgba(${r}, ${g}, ${b}, ${a})`;
+    }
+"""
+
+
+def patch_script(text: str) -> tuple[str, bool]:
+    """Dark Reader's engine with the accent patch, and whether it applied."""
+    if any(text.count(anchor) != 1 for anchor in PATCH_TARGETS.values()):
+        return text, False
+    for kind, anchor in PATCH_TARGETS.items():
+        name = anchor.split("(")[0].split()[-1]
+        inner = f"__omaweb{name}"
+        text = text.replace(anchor, (
+            f"function {name}(rgb, theme) {{\n"
+            f"        return __omawebSnap(\"{kind}\", rgb, theme, {inner}(rgb, theme));\n"
+            f"    }}\n    function {inner}(rgb, theme) {{"))
+    marker = PATCH_TARGETS["text"].replace("_modifyForegroundColor", "__omaweb_modifyForegroundColor")
+    text = text.replace(marker, PATCH_HELPER + "    " + marker, 1)
+    return text, True
+
+
+def packed_script() -> tuple[bytes, bool]:
+    """What goes into the extension as darkreader.js."""
+    text, ok = patch_script(script_path().read_text(encoding="utf-8"))
+    return text.encode("utf-8"), ok
 
 
 def skip_patterns(cfg: dict[str, Any] | None = None) -> list[str]:

@@ -831,7 +831,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     if reader.available():
         resolved = reader.engines()
-        detail = f"Dark Reader {reader.version()}, " + ("on" if resolved["reader"] else "off")
+        detail = f"Dark Reader {reader.version() or '?'}, " + ("on" if resolved["reader"] else "off")
+        if not reader.packed_script()[1]:
+            detail += "; accent patch not applied (Dark Reader changed; links keep site colors)"
         if resolved["readerSetting"] == "auto" and not resolved["reader"]:
             detail += " (the Dark Reader extension is installed)"
         _check(rows, "PASS", "reader", detail)
