@@ -234,7 +234,9 @@ longer story of the family.
    it after every style with the theme's roles defined in front, and the
    extension adds it on pages a Catppuccin style or the remap paints (the
    remap's fixes ride in its own stylesheet). A fix for reader pages rides
-   along with Dark Reader's own fix for that site.
+   along with Dark Reader's own fix for that site. A fix that says
+   `@remap off` keeps the remap off its sites, for sites whose variables
+   don't drive what they paint.
 
 6. **The remap,** in the extension. On a page no style covers, once the
    page's HTML is in, it reads the root's computed custom properties, keeps
