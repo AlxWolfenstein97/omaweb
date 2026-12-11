@@ -61,41 +61,36 @@ Gmail and ChatGPT.
 
 ![OmaWeb on Catppuccin Latte: Wikipedia, GitHub, crates.io and docs.rs](preview-latte.png)
 
-## Sites without a style: the remap
-
-Most modern sites keep their palette in CSS variables: Tailwind, Material,
-GitHub's Primer and most design systems work that way. On a site no
-Catppuccin style covers, OmaWeb reads those variables as the page loads and
-points each one at your theme, the way Catppuccin places colors: grays by
-where they sit between the page and its text, so panels, borders and muted
-text land on your theme's own steps; colors by hue, links and blues on your
-accent; pale tints as tints of your background. It's exact, not a guess:
-the page ends up in the same colors as your terminal and bar.
-
-A page with too few color variables (under 15) goes to the reader instead.
-Some sites keep variables but paint with fixed colors anyway, so after
-remapping OmaWeb looks at the page: if most of it didn't land on your
-theme, it backs the remap out and hands the page to the reader. A
-Catppuccin style gets the same check once the page loads, so a page the
-style wasn't written for (a logged-out front page, say) falls through to
-the remap or the reader instead of staying white.
-Pictures can't be recolored, so a photo or gradient banner stays as it is.
-`omaweb engine remap off` hands every such page to the reader.
-
 ## Every other site: the reader
 
-Sites with no Catppuccin style and no color variables get Dark Reader's engine instead, run by
-OmaWeb itself in your theme's colors. Nothing to install or import: theme
-switches repaint these tabs too. OmaWeb keeps Dark Reader's engine and its
-list of per-site fixes up to date on the same weekly schedule as the styles.
+Sites no Catppuccin style covers get Dark Reader's engine, run by OmaWeb
+itself in your theme's colors. Nothing to install or import: theme switches
+repaint these tabs too. OmaWeb keeps Dark Reader's engine and its list of
+per-site fixes up to date on the same weekly schedule as the styles.
 
 OmaWeb also adds the Catppuccin way of placing colors on top: links and other
 blues land on your accent, a site's reds, greens and yellows on your theme's
 own, and tinted panels keep Dark Reader's darkness in your theme's hues. Grays
 stay with Dark Reader.
 
+A Catppuccin style gets checked once its page loads: if most of the page
+is still off your theme (a logged-out front page the style wasn't written
+for, say), that page goes to the reader instead of staying white.
+
+## A few sites: the remap
+
+Many sites keep their palette in CSS variables. On the sites a fix picks,
+OmaWeb reads those variables as the page loads and points each one at your
+theme, the way Catppuccin places colors: grays by where they sit between
+the page and its text, colors by hue, pale tints as tints of your
+background. Across the top thousand sites Dark Reader did as well or better
+on nearly every page, so the remap only runs where it measured better. If
+a remapped page doesn't land on your theme, OmaWeb backs the remap out and
+the reader takes the page. `omaweb engine remap on` tries the remap first
+on every site that keeps color variables; `off` never uses it.
+
 Each page gets one engine, never two: a Catppuccin style if one covers it,
-the remap if the page keeps its colors in variables, the reader otherwise.
+the remap on the sites a fix picks, the reader otherwise.
 
 **Choosing per site:**
 
@@ -115,7 +110,7 @@ within a second or two.
 
 ```bash
 omaweb engine styles off    # no Catppuccin styles; the remap and reader paint every site
-omaweb engine remap off     # sites without a style all go to the reader
+omaweb engine remap on      # try the remap first on every site with color variables
 omaweb engine reader off    # styles and remap only; other sites stay as they are
 omaweb engine reader auto   # the default (see below), and the same for remap
 ```
@@ -235,10 +230,11 @@ longer story of the family.
    extension adds it on pages a Catppuccin style or the remap paints (the
    remap's fixes ride in its own stylesheet). A fix for reader pages rides
    along with Dark Reader's own fix for that site. A fix that says
-   `@remap off` keeps the remap off its sites, for sites whose variables
-   don't drive what they paint.
+   `@remap on` picks its sites for the remap, and `@remap off` keeps the
+   remap off them even with the remap `on`.
 
-6. **The remap,** in the extension. On a page no style covers, once the
+6. **The remap,** in the extension. On a page no style covers whose site a
+   fix picks (`@remap on`), or on every such page with the remap `on`, once the
    page's HTML is in, it reads the root's computed custom properties, keeps
    the ones that are colors (any CSS color, read through a canvas), finds
    whether the page is light or dark from the backgrounds under a grid of
@@ -304,7 +300,8 @@ installs the extension on its next start, and a newer pack on a later start.
 - `overrides`: per-style on or off. Missing styles are on.
 - `engines`: the four switches; `fixes` is OmaWeb's own per-site fixes.
   `reader` and `remap` are `true`, `false` or `auto` (on unless the Dark
-  Reader extension is installed in a browser profile).
+  Reader extension is installed in a browser profile; for `remap`, `auto`
+  means only on the sites a fix picks with `@remap on`).
 - `darkreader.unthemed`: sites both engines stay off. It's merged into every
   export, so a Dark Reader import can't wipe it.
 

@@ -199,7 +199,12 @@ def engines(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
         reader = bool(reader_setting)
     remap_setting = setting.get("remap", "auto")
     # The remap needs no Dark Reader download, only the extension's own code.
-    remap = (not dark_reader_installed()) if remap_setting == "auto" else bool(remap_setting)
+    # "auto" runs it only on the sites a fix opts in (@remap on), where it
+    # measured better than the reader; True runs it first everywhere.
+    if remap_setting == "auto":
+        remap: bool | str = False if dark_reader_installed() else "sites"
+    else:
+        remap = bool(remap_setting)
     return {"styles": styles, "reader": reader and available(),
             "fixes": bool(setting.get("fixes", True)), "remap": remap,
             "readerSetting": reader_setting, "readerAvailable": available(),

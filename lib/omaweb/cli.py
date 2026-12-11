@@ -569,11 +569,11 @@ def cmd_engine(args: argparse.Namespace) -> int:
         state_text += (" (auto: the Dark Reader extension is installed, so it's left to that)"
                        if report["darkReaderExtension"] else " (auto)")
     version = f", Dark Reader {report['readerVersion']}" if report["readerVersion"] else ""
-    remap_text = "on" if report["remap"] else "off"
+    remap_text = {True: "on", "sites": "on for the sites fixes pick"}.get(report["remap"], "off")
     if report["remapSetting"] == "auto":
         remap_text += (" (auto: the Dark Reader extension is installed, so it's left to that)"
                        if report["darkReaderExtension"] else " (auto)")
-    print(f"remap:   {remap_text}  (pages with color variables get the theme's roles, not Dark Reader)")
+    print(f"remap:   {remap_text}  (color variables pointed at the theme's roles, instead of Dark Reader)")
     print(f"reader:  {state_text}  (every other page{version})")
     installed = report["fixesInstalled"]
     print(f"fixes:   {'on' if report['fixes'] else 'off'}  ({len(installed)} from omaweb-fixes"

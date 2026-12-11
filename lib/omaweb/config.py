@@ -25,7 +25,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # OmaWeb's per-site fixes from the omaweb-fixes repository. "remap": on
     # pages no style covers that keep their colors in CSS variables, point
     # each variable at a theme role instead of running Dark Reader; "auto"
-    # follows the reader's rule (off when the Dark Reader extension is in).
+    # does that only on the sites a fix opts in (and not at all when the
+    # Dark Reader extension is in), "on" tries it first on every page.
     "engines": {"styles": True, "reader": "auto", "fixes": True, "remap": "auto"},
     "darkreader": {
         # Where the importable copy goes: Dark Reader's file picker hides

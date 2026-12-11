@@ -280,7 +280,10 @@ config.set_engine("styles", True)
 config.set_engine("reader", False)
 host = Index(); host.load()
 check(not host.reader_for("https://example.com/")["paint"], "engine: reader off paints nothing")
-check(host.reader_for("https://example.com/")["remap"], "remap: still allowed with the reader off")
+check(not host.reader_for("https://example.com/")["remap"], "remap: auto leaves unpicked sites to the reader")
+config.set_engine("remap", True)
+host = Index(); host.load()
+check(host.reader_for("https://example.com/")["remap"], "remap: on, still allowed with the reader off")
 check(not host.reader_for("https://skipme.test/")["remap"], "remap: skips an unthemed site")
 check(host.message()["engines"]["remap"] and "--omaweb-base:" in host.message()["rolesCss"],
       "remap: on by default, with the theme's role variables")
@@ -325,6 +328,8 @@ check(host.css("fix:evil") == "", "fixes: a refused fix is never served")
 answer = host.reader_for("https://example.com/")
 check("var(--omaweb-accent)" in answer["fix"]["css"] and "--omaweb-base:" in answer["fix"]["css"],
       "fixes: a reader fix rides along with Dark Reader's fix")
+config.set_engine("remap", True)
+host = Index(); host.load()
 check(".Header" in host.reader_for("https://github.com/x")["remapCss"]
       and "var(--omaweb-accent)" not in host.reader_for("https://example.com/")["remapCss"],
       "fixes: a styles fix also rides with the remap; a reader fix doesn't")
@@ -333,6 +338,11 @@ fixes.install({"github": good, "example": reader_fix.replace("@engine reader", "
 host = Index(); host.load()
 check(not host.reader_for("https://example.com/")["remap"] and host.reader_for("https://github.com/")["remap"],
       "fixes: @remap off hands a site to the reader")
+config.set_engine("remap", "auto")
+fixes.install({"github": good.replace("@engine styles", "@engine styles\n@remap on")})
+host = Index(); host.load()
+check(host.reader_for("https://github.com/")["remap"] and not host.reader_for("https://example.com/")["remap"],
+      "fixes: on auto, @remap on picks the sites the remap paints")
 config.set_engine("fixes", False)
 host = Index(); host.load()
 check(not any(b.get("fix") for b in host.blocks), "engine: fixes off drops them")
