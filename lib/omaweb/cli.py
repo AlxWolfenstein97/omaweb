@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import browser, build, bundle, config, darkreader, palette, scan, state, util, webext
+from . import browser, build, bundle, config, darkreader, palette, reader, scan, state, util, webext
 
 # Where OmaWeb 1.0 kept its --load-extension asset extension; only used to
 # remove that old flag and folder.
@@ -267,13 +267,8 @@ def _style_patterns(index: dict, style_id: str) -> list[str]:
     return patterns
 
 
-DARK_READER_ID = "eimadpbcbfnmbkopoojfekhnkhdbieeh"
-
-
 def _dark_reader_installed() -> bool:
-    base = browser.flags_dir()
-    return any((base / root / "Default" / "Extensions" / DARK_READER_ID).is_dir()
-               for root in webext.CONFIG_ROOTS.values())
+    return reader.dark_reader_installed()
 
 
 def _notify(title: str, body: str) -> None:
@@ -302,7 +297,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
     out = darkreader.write_settings(settings)
     # The visible copy is only for importing, so it is written only when
     # Dark Reader is installed: no stray file in Downloads otherwise.
-    if not _dark_reader_installed():
+    if not _dark_reader_installed() or reader.engines(cfg)["reader"]:
         return 0
     copy = darkreader.visible_export(cfg) or out
     if before is not None and before != settings and not args.no_notify:
@@ -313,8 +308,22 @@ def cmd_sync(args: argparse.Namespace) -> int:
     return 0
 
 
+def _refresh_reader(args: argparse.Namespace) -> None:
+    """Keep Dark Reader's engine and fixes current, on the same schedule."""
+    age = reader.age_days()
+    if args.if_older is not None and age is not None and age < args.if_older:
+        return
+    result = reader.fetch(quiet=args.quiet)
+    if result.get("engine"):
+        try:
+            webext.build()  # a new engine goes out as a new extension build
+        except Exception as exc:  # noqa: BLE001
+            print(f"omaweb: could not repack the extension: {exc}", file=sys.stderr)
+
+
 def cmd_refresh(args: argparse.Namespace) -> int:
     """Check upstream for a newer Catppuccin bundle; rebuild when it changed."""
+    _refresh_reader(args)
     age = bundle.age_days()
     if args.if_older is not None and age is not None and age < args.if_older:
         if not args.quiet:
@@ -490,6 +499,63 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
     return 0
 
 
+ENGINE_NAMES = {"styles": "Catppuccin styles", "reader": "Dark Reader engine"}
+
+
+def _engine_report(cfg: dict) -> dict:
+    resolved = reader.engines(cfg)
+    return {
+        "styles": resolved["styles"],
+        "reader": resolved["reader"],
+        "readerSetting": resolved["readerSetting"],
+        "readerVersion": reader.version(),
+        "darkReaderExtension": reader.dark_reader_installed(),
+        "stylusExtension": reader.stylus_installed(),
+    }
+
+
+def cmd_engine(args: argparse.Namespace) -> int:
+    if args.action == "fetch":
+        result = reader.fetch(quiet=args.quiet)
+        if result.get("engine"):
+            webext.build()
+        return 1 if result.get("error") and not reader.available() else 0
+
+    if args.action in ("styles", "reader"):
+        value = args.state
+        if value == "auto" and args.action == "styles":
+            print("omaweb: auto is for the reader; styles take on or off", file=sys.stderr)
+            return 2
+        config.set_engine(args.action, value if value == "auto" else value == "on")
+        if not args.quiet:
+            print(f"omaweb: {ENGINE_NAMES[args.action]} {value}; open tabs follow in a second or two")
+
+    report = _engine_report(config.load())
+    if args.json:
+        _print_json(report)
+        return 0
+    if args.quiet:
+        return 0
+    styles = "on" if report["styles"] else "off"
+    print(f"styles:  {styles}  (Catppuccin's styles on the sites they cover)")
+    setting = report["readerSetting"]
+    if not report["readerVersion"]:
+        state_text = "not fetched yet — run: omaweb engine fetch"
+    elif report["reader"]:
+        state_text = "on"
+    else:
+        state_text = "off"
+    if setting == "auto":
+        state_text += (" (auto: the Dark Reader extension is installed, so it's left to that)"
+                       if report["darkReaderExtension"] else " (auto)")
+    version = f", Dark Reader {report['readerVersion']}" if report["readerVersion"] else ""
+    print(f"reader:  {state_text}  (every other page{version})")
+    if report["stylusExtension"] and report["styles"]:
+        print("note:    Stylus is installed too; if it has Catppuccin styles, turn one off:"
+              " omaweb engine styles off")
+    return 0
+
+
 def _browsers(args: argparse.Namespace) -> list[str]:
     return getattr(args, "browser", None) or browser.detect()
 
@@ -653,6 +719,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             "counts": counts,
             "darkreader": {"path": str(dr_path), "exists": dr_path.exists(),
                            "unthemed": dr_unthemed},
+            "engines": _engine_report(cfg),
             "extension": ext,
             "bundle": bundle.age_days(),
             "config": cfg,
@@ -674,6 +741,11 @@ def cmd_status(args: argparse.Namespace) -> int:
     for row in ext["browsers"]:
         print(f"  {row['browser']:<12} policy {row['policy']}, "
               f"{'installed' if row['installed'] else 'not installed yet (restart the browser)'}")
+    engines = _engine_report(cfg)
+    print(f"engines: styles {'on' if engines['styles'] else 'off'}, reader "
+          f"{'on' if engines['reader'] else 'off'}"
+          + (f" (Dark Reader {engines['readerVersion']})" if engines["readerVersion"] else "")
+          + " — omaweb engine")
     print(f"darkreader: {dr_path} "
           f"({'present' if dr_path.exists() else 'missing — run: omaweb darkreader export'})")
     if dr_unthemed:
@@ -756,6 +828,18 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     age = bundle.age_days()
     if age is not None and age > 30:
         _check(rows, "WARN", "bundle age", f"{age:.0f} days — run: omaweb fetch && omaweb apply")
+
+    if reader.available():
+        resolved = reader.engines()
+        detail = f"Dark Reader {reader.version()}, " + ("on" if resolved["reader"] else "off")
+        if resolved["readerSetting"] == "auto" and not resolved["reader"]:
+            detail += " (the Dark Reader extension is installed)"
+        _check(rows, "PASS", "reader", detail)
+    else:
+        _check(rows, "WARN", "reader", "Dark Reader's engine not fetched — run: omaweb engine fetch")
+    if reader.stylus_installed() and reader.engines()["styles"]:
+        _check(rows, "WARN", "stylus", "Stylus is installed too; if it has Catppuccin styles, "
+               "turn one off: omaweb engine styles off")
 
     try:
         config.load()
@@ -905,6 +989,20 @@ def build_parser() -> argparse.ArgumentParser:
     lst.add_argument("--json", action="store_true")
 
     p.set_defaults(func=cmd_darkreader)
+
+    p = sub.add_parser("engine", help="switch the two engines: Catppuccin styles and Dark Reader's")
+    en = p.add_subparsers(dest="action")
+    p.set_defaults(func=cmd_engine, action="show", json=False, quiet=False)
+    e = en.add_parser("show", help="which engines paint")
+    e.add_argument("--json", action="store_true")
+    e = en.add_parser("styles", help="Catppuccin's styles on or off")
+    e.add_argument("state", choices=["on", "off"])
+    e.add_argument("--quiet", action="store_true")
+    e = en.add_parser("reader", help="Dark Reader's engine on, off or auto")
+    e.add_argument("state", choices=["on", "off", "auto"])
+    e.add_argument("--quiet", action="store_true")
+    e = en.add_parser("fetch", help="download or update Dark Reader's engine and fixes")
+    e.add_argument("--quiet", action="store_true")
 
     p = sub.add_parser("browser", help="install the OmaWeb extension into Chromium-family browsers")
     br = p.add_subparsers(dest="action", required=True)

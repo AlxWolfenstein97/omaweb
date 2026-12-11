@@ -219,8 +219,59 @@ check(host.css("../../index.json") == "", "host refuses paths outside the build"
 
 check(config.normalize({"probe": {"urls": {}}, "extraSites": []})
       == {"version": 1, "theme": "auto", "overrides": {},
+          "engines": {"styles": True, "reader": "auto"},
           "darkreader": {"unthemed": [], "copyTo": config.DEFAULT_COPY_TO}},
       "config drops probe and extra sites")
+check(config.normalize({"engines": {"styles": "off", "reader": "on"}})["engines"]
+      == {"styles": False, "reader": True}, "config: engine switches")
+
+# Reader engine, offline: a stand-in darkreader.js and a tiny fixes list.
+from omaweb import reader
+check(not reader.available() and not reader.engines()["reader"],
+      "reader: off until Dark Reader's engine is fetched")
+rdir = reader.root()
+rdir.mkdir(parents=True, exist_ok=True)
+(rdir / "darkreader.js").write_text("/* stand-in */\n")
+reader.fixes_path().write_text(
+    "*\n\nINVERT\n.logo\n\nCSS\n::placeholder { opacity: .5 }\n\n"
+    "================================\n\nexample.com\n\nINVERT\n.chart\n\n"
+    "IGNORE INLINE STYLE\n.swatch\n\n"
+    "================================\n\nexample.com/docs\n\nCSS\n.toc { color: red }\n")
+fixes = reader.parse_fixes(reader.fixes_path().read_text())
+check([f["url"] for f in fixes] == [["*"], ["example.com"], ["example.com/docs"]],
+      "reader: fixes parse into blocks")
+fix = reader.fix_for("https://www.example.com/docs/a", fixes)
+check(fix["invert"] == [".logo"] and ".toc" in fix["css"] and "placeholder" in fix["css"],
+      "reader: generic fix plus the most specific site fix")
+check(reader.fix_for("https://other.test/", fixes)["invert"] == [".logo"],
+      "reader: other sites get the generic fix")
+for url, pattern, want in [
+    ("https://www.example.com/a", "example.com", True),
+    ("https://sub.example.com/", "example.com", False),
+    ("https://sub.example.com/", "*.example.com", True),
+    ("https://example.com/docs/x", "example.com/docs", True),
+    ("https://example.com/doc", "example.com/docs", False),
+    ("https://example.com/x", "/example\\.com/x/", True),
+]:
+    check(reader.url_matches(url, pattern) is want, f"reader: {pattern} vs {url}")
+config.set_unthemed("skipme.test", True)
+host = Index(); host.load()
+check(host.engines["reader"], "reader: auto turns on without the Dark Reader extension")
+check(host.message()["readerTheme"]["darkSchemeBackgroundColor"]
+      == index["theme"]["roles"]["base"], "reader: theme follows colors.toml")
+check(host.reader_for("https://example.com/")["paint"], "reader: paints an uncovered site")
+check(not host.reader_for("https://skipme.test/")["paint"], "reader: skips an unthemed site")
+check(not host.reader_for("https://web.whatsapp.com/")["paint"], "reader: skips WhatsApp Web")
+config.set_engine("styles", False)
+host = Index(); host.load()
+check(host.message()["blocks"] == [] and not host.files, "engine: styles off sends no styles")
+config.set_engine("styles", True)
+config.set_engine("reader", False)
+host = Index(); host.load()
+check(not host.reader_for("https://example.com/")["paint"], "engine: reader off paints nothing")
+config.set_engine("reader", "auto")
+config.set_unthemed("skipme.test", False)
+host = Index(); host.load()
 cfg_norm = config.normalize(
     {"darkreader": {"unthemed": [" a.test ", "a.test", "b.test", 3]}})
 check(cfg_norm["darkreader"]["unthemed"] == ["a.test", "b.test"],

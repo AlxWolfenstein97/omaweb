@@ -44,6 +44,9 @@ def _merge_config(current: dict[str, Any], incoming: dict[str, Any]) -> dict[str
     overrides.update(incoming.get("overrides") or {})
     merged["overrides"] = overrides
 
+    if "engines" in incoming:
+        merged["engines"] = dict(incoming["engines"])
+
     if "darkreader" in incoming:
         merged["darkreader"] = {
             "unthemed": list(dict.fromkeys([

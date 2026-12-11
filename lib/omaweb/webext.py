@@ -103,9 +103,9 @@ def extension_id() -> str | None:
     return digest.translate(str.maketrans("0123456789abcdef", "abcdefghijklmnop"))
 
 
-def _manifest() -> dict[str, Any]:
+def _manifest(version: str) -> dict[str, Any]:
     manifest = json.loads((source_dir() / "manifest.json").read_text(encoding="utf-8"))
-    manifest["version"] = util.VERSION
+    manifest["version"] = version
     manifest["key"] = base64.b64encode(public_der()).decode("ascii")
     # Without it, Chrome checks the Web Store for updates of a policy-installed
     # extension, finds nothing, and keeps the first version it installed.
@@ -124,16 +124,37 @@ def _packer() -> str | None:
 
 def build() -> dict[str, Any]:
     """Refresh the unpacked copy, and repack the .crx when it changed."""
+    from . import reader
+
     ensure_key()
     out = unpacked_dir()
-    manifest = _manifest()
     files = {p.name: p.read_bytes() for p in source_dir().iterdir()
              if p.is_file() and p.name != "manifest.json"}
-    files["manifest.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
-    fingerprint = hashlib.sha256(b"".join(k.encode() + v for k, v in sorted(files.items()))).hexdigest()
+    # Dark Reader's engine, with its license, when OmaWeb has fetched it.
+    if reader.available():
+        files["darkreader.js"] = reader.script_path().read_bytes()
+        license_file = reader.root() / "LICENSE"
+        if license_file.exists():
+            files["darkreader.LICENSE"] = license_file.read_bytes()
+    fingerprint = hashlib.sha256(
+        util.VERSION.encode() + (source_dir() / "manifest.json").read_bytes()
+        + b"".join(k.encode() + v for k, v in sorted(files.items()))).hexdigest()
     stamp = root() / "build.sha256"
     fresh = (stamp.exists() and stamp.read_text().strip() == fingerprint
              and crx_path().exists() and updates_path().exists())
+    # The browser only takes a build with a higher version, and the engine
+    # updates between plugin releases, so every new build adds one to a
+    # fourth number: 1.1.6.1, 1.1.6.2, ... A plugin release starts a higher
+    # base, which still sorts above.
+    serial_path = root() / "build.serial"
+    try:
+        serial = int(serial_path.read_text().strip())
+    except (OSError, ValueError):
+        serial = 0
+    if not fresh:
+        serial += 1
+    manifest = _manifest(f"{util.VERSION}.{serial}" if serial else util.VERSION)
+    files["manifest.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
     if not fresh:
         if out.exists():
             shutil.rmtree(out)
@@ -163,6 +184,7 @@ def build() -> dict[str, Any]:
             "</gupdate>\n"
         ))
         stamp.write_text(fingerprint + "\n")
+        serial_path.write_text(f"{serial}\n")
     # The browser reads these files as the user, but keep them readable.
     for path in (root(), unpacked_dir()):
         path.chmod(0o755)

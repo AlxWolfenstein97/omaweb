@@ -144,6 +144,12 @@ elif (( ! quiet )); then
   note "build is current for $(theme_name)"
 fi
 
+# --------------------------------------------------------------- reader engine
+# Dark Reader's engine for pages no style covers; packed into the extension.
+if (( ! quiet )); then
+  omaweb engine fetch --quiet || warn "Dark Reader's engine not fetched — run: omaweb engine fetch"
+fi
+
 # --------------------------------------------------------------- extension
 install_args=(--quiet)
 (( no_policy )) && install_args+=(--no-policy)
@@ -177,8 +183,8 @@ if (( ! quiet )); then
   omaweb browser status || true
   echo
   echo "  Restart the browser once so it installs the OmaWeb extension."
-  echo "  Optional, for sites no style covers: Dark Reader from the Chrome Web Store,"
-  echo "    then: omaweb darkreader export   and import the JSON in Dark Reader."
+  echo "  Sites no style covers get Dark Reader's engine in your theme's colors."
+  echo "  Switch either engine: omaweb engine"
   echo "  check: omaweb doctor    status: omaweb status"
 fi
 exit 0

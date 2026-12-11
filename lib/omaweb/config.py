@@ -19,6 +19,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Omarchy theme name, used only for OmaWeb (Chroma-style mixing).
     "theme": "auto",
     "overrides": {},
+    # Which engines paint. "styles": Catppuccin's userstyles. "reader": Dark
+    # Reader's engine on pages no style covers; "auto" runs it unless the
+    # Dark Reader extension is installed, so the two never fight.
+    "engines": {"styles": True, "reader": "auto"},
     "darkreader": {
         # Where the importable copy goes: Dark Reader's file picker hides
         # dot folders, so the default is Downloads. "" keeps only the copy in
@@ -62,10 +66,16 @@ def normalize(raw: Any) -> dict[str, Any]:
     copy_to = dr.get("copyTo") if isinstance(dr, dict) else None
     copy_to = copy_to.strip() if isinstance(copy_to, str) else DEFAULT_COPY_TO
 
+    eng = raw.get("engines") if isinstance(raw.get("engines"), dict) else {}
+    styles = util.truthy(eng.get("styles", True))
+    reader = eng.get("reader", "auto")
+    reader = "auto" if reader in (None, "auto") else util.truthy(reader)
+
     return {
         "version": 1,
         "theme": theme,
         "overrides": overrides,
+        "engines": {"styles": styles, "reader": reader},
         "darkreader": {"unthemed": unthemed, "copyTo": copy_to},
     }
 
@@ -117,5 +127,13 @@ def set_unthemed(pattern: str, unthemed: bool) -> dict[str, Any]:
     else:
         sites = [site for site in sites if site != pattern]
     cfg.setdefault("darkreader", {})["unthemed"] = sites
+    save(cfg)
+    return cfg
+
+
+def set_engine(name: str, value: bool | str) -> dict[str, Any]:
+    """Turn an engine on or off ("reader" also takes "auto")."""
+    cfg = load(create=True)
+    cfg.setdefault("engines", {})[name] = value
     save(cfg)
     return cfg

@@ -4,10 +4,14 @@ Chromium-family browsers start this when the extension connects. It speaks the
 native messaging protocol on stdin/stdout (a 4-byte native-endian length, then
 UTF-8 JSON) and does three things:
 
-  - sends the style index: every enabled block's CSS file and URL rules
+  - sends the style index: every enabled block's CSS file and URL rules,
+    which engines are on, and the reader engine's theme colors
   - answers CSS requests for files in that index, nothing else
-  - watches index.json and sends the new index after every rebuild (theme
-    switch, enable/disable), which makes the extension repaint open tabs
+  - answers reader requests: whether Dark Reader's engine may paint a URL
+    (not a site kept unthemed) and Dark Reader's fix for it
+  - watches index.json and config.json and sends the new index after every
+    rebuild or setting change (theme switch, enable/disable, engine
+    switches), which makes the extension repaint open tabs
 
 It reads only OmaWeb's own generated data and never writes anything.
 """
@@ -22,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import util
+from . import config, reader, util
 
 # Chrome caps a single host → extension message at 1 MiB.
 CHUNK = 256 * 1024  # characters; JSON escaping can grow them
@@ -52,24 +56,32 @@ def receive() -> dict[str, Any] | None:
 class Index:
     def __init__(self) -> None:
         self.path = util.index_path()
-        self.mtime = 0.0
+        self.config_path = util.config_path()
+        self.mtime = (0.0, 0.0)
         self.gen = ""
         self.root: Path | None = None
         self.blocks: list[dict[str, Any]] = []
         self.files: set[str] = set()
 
-    def stamp(self) -> float:
-        try:
-            return self.path.stat().st_mtime
-        except OSError:
-            return 0.0
+    def stamp(self) -> tuple[float, float]:
+        def one(path: Path) -> float:
+            try:
+                return path.stat().st_mtime
+            except OSError:
+                return 0.0
+        return (one(self.path), one(self.config_path))
 
     def load(self) -> None:
         self.mtime = self.stamp()
         data = util.read_json(self.path, {}) or {}
+        cfg = config.load()
+        self.engines = reader.engines(cfg)
+        self.reader_theme = reader.theme(data)
+        self.skip = reader.skip_patterns(cfg)
         root = data.get("cssRoot")
         self.root = Path(root) if root else None
-        self.gen = f"{data.get('compileKey', '')}:{data.get('generatedAt', '')}"
+        self.gen = (f"{data.get('compileKey', '')}:{data.get('generatedAt', '')}"
+                    f":{self.engines['styles']}:{self.engines['reader']}:{self.mtime[1]}")
         blocks = []
         for style in data.get("styles") or []:
             if not style.get("enabled"):
@@ -83,11 +95,23 @@ class Index:
                 ]
                 if rel and rules:
                     blocks.append({"file": rel, "matches": rules})
-        self.blocks = blocks
-        self.files = {b["file"] for b in blocks}
+        self.blocks = blocks if self.engines["styles"] else []
+        self.files = {b["file"] for b in self.blocks}
 
     def message(self) -> dict[str, Any]:
-        return {"type": "index", "gen": self.gen, "blocks": self.blocks}
+        return {
+            "type": "index", "gen": self.gen, "blocks": self.blocks,
+            "engines": {"styles": self.engines["styles"], "reader": self.engines["reader"]},
+            "readerTheme": self.reader_theme,
+        }
+
+    def reader_for(self, url: str) -> dict[str, Any]:
+        """May the reader paint this URL, and with which Dark Reader fix."""
+        if not self.engines["reader"] or not url.startswith(("http:", "https:", "file:")):
+            return {"paint": False}
+        if any(reader.url_matches(url, pattern) for pattern in self.skip):
+            return {"paint": False}
+        return {"paint": True, "fix": reader.fix_for(url)}
 
     def css(self, rel: str) -> str:
         if rel not in self.files or self.root is None:
@@ -105,7 +129,7 @@ def watch(index: Index, lock: threading.Lock) -> None:
     while True:
         time.sleep(1.0)
         stamp = index.stamp()
-        if stamp and stamp != index.mtime:
+        if any(stamp) and stamp != index.mtime:
             time.sleep(0.2)  # let an in-progress rewrite land
             with lock:
                 index.load()
@@ -130,3 +154,7 @@ def main() -> int:
             parts = [css[i:i + CHUNK] for i in range(0, len(css), CHUNK)] or [""]
             for n, part in enumerate(parts):
                 send({"type": "css", "id": msg.get("id"), "css": part, "last": n == len(parts) - 1})
+        elif msg.get("type") == "reader":
+            with lock:
+                answer = index.reader_for(str(msg.get("url") or ""))
+            send({"type": "reader", "id": msg.get("id"), **answer})
