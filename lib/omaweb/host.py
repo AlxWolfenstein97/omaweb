@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import config, reader, util
+from . import config, fixes, reader, util
 
 # Chrome caps a single host → extension message at 1 MiB.
 CHUNK = 256 * 1024  # characters; JSON escaping can grow them
@@ -57,19 +57,19 @@ class Index:
     def __init__(self) -> None:
         self.path = util.index_path()
         self.config_path = util.config_path()
-        self.mtime = (0.0, 0.0)
+        self.mtime = (0.0, 0.0, 0.0)
         self.gen = ""
         self.root: Path | None = None
         self.blocks: list[dict[str, Any]] = []
         self.files: set[str] = set()
 
-    def stamp(self) -> tuple[float, float]:
+    def stamp(self) -> tuple[float, float, float]:
         def one(path: Path) -> float:
             try:
                 return path.stat().st_mtime
             except OSError:
                 return 0.0
-        return (one(self.path), one(self.config_path))
+        return (one(self.path), one(self.config_path), one(fixes.meta_path()))
 
     def load(self) -> None:
         self.mtime = self.stamp()
@@ -78,10 +78,13 @@ class Index:
         self.engines = reader.engines(cfg)
         self.reader_theme = reader.theme(data)
         self.skip = reader.skip_patterns(cfg)
+        roles = (data.get("theme") or {}).get("roles") or {}
+        self.roles_css = fixes.roles_css(roles) if roles else ""
+        self.fixes = fixes.load() if self.engines["fixes"] and roles else []
         root = data.get("cssRoot")
         self.root = Path(root) if root else None
         self.gen = (f"{data.get('compileKey', '')}:{data.get('generatedAt', '')}"
-                    f":{self.engines['styles']}:{self.engines['reader']}:{self.mtime[1]}")
+                    f":{self.engines['styles']}:{self.engines['reader']}:{self.mtime[1]}:{self.mtime[2]}")
         blocks = []
         for style in data.get("styles") or []:
             if not style.get("enabled"):
@@ -96,6 +99,11 @@ class Index:
                 if rel and rules:
                     blocks.append({"file": rel, "matches": rules})
         self.blocks = blocks if self.engines["styles"] else []
+        # Fixes for styled pages go last, after every style; the extension
+        # only uses them on pages a style paints.
+        if self.blocks:
+            self.blocks += [{"file": f"fix:{fix['id']}", "matches": fix["match"], "fix": True}
+                            for fix in self.fixes if fix["engine"] in ("styles", "any")]
         self.files = {b["file"] for b in self.blocks}
 
     def message(self) -> dict[str, Any]:
@@ -111,10 +119,21 @@ class Index:
             return {"paint": False}
         if any(reader.url_matches(url, pattern) for pattern in self.skip):
             return {"paint": False}
-        return {"paint": True, "fix": reader.fix_for(url)}
+        fix = reader.fix_for(url)
+        extra = [f["css"] for f in self.fixes
+                 if f["engine"] in ("reader", "any") and fixes.matches(url, f["match"])]
+        if extra:
+            fix = dict(fix or {})
+            fix["css"] = "\n".join([fix.get("css") or "", self.roles_css, *extra]).strip()
+        return {"paint": True, "fix": fix}
 
     def css(self, rel: str) -> str:
-        if rel not in self.files or self.root is None:
+        if rel not in self.files:
+            return ""
+        if rel.startswith("fix:"):
+            fix = next((f for f in self.fixes if f"fix:{f['id']}" == rel), None)
+            return self.roles_css + fix["css"] if fix else ""
+        if self.root is None:
             return ""
         path = (self.root / rel).resolve()
         if self.root.resolve() not in path.parents:

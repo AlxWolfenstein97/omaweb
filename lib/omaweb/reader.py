@@ -198,6 +198,7 @@ def engines(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     else:
         reader = bool(reader_setting)
     return {"styles": styles, "reader": reader and available(),
+            "fixes": bool(setting.get("fixes", True)),
             "readerSetting": reader_setting, "readerAvailable": available()}
 
 

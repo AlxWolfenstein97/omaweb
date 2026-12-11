@@ -141,10 +141,10 @@ async function cssForUrl(url) {
   } catch (e) {
     return "";
   }
-  const files = blocks
-    .filter((block) => block.matches.some((rule) => matches(rule, url, host)))
-    .map((block) => block.file);
-  if (!files.length) return "";
+  const hit = blocks.filter((block) => block.matches.some((rule) => matches(rule, url, host)));
+  // OmaWeb fixes for styled pages only count where a Catppuccin style paints.
+  if (!hit.some((block) => !block.fix)) return "";
+  const files = hit.map((block) => block.file);
   return (await Promise.all(files.map(cssFor))).join("\n");
 }
 

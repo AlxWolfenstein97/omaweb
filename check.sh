@@ -219,11 +219,11 @@ check(host.css("../../index.json") == "", "host refuses paths outside the build"
 
 check(config.normalize({"probe": {"urls": {}}, "extraSites": []})
       == {"version": 1, "theme": "auto", "overrides": {},
-          "engines": {"styles": True, "reader": "auto"},
+          "engines": {"styles": True, "reader": "auto", "fixes": True},
           "darkreader": {"unthemed": [], "copyTo": config.DEFAULT_COPY_TO}},
       "config drops probe and extra sites")
 check(config.normalize({"engines": {"styles": "off", "reader": "on"}})["engines"]
-      == {"styles": False, "reader": True}, "config: engine switches")
+      == {"styles": False, "reader": True, "fixes": True}, "config: engine switches")
 
 # Reader engine, offline: a stand-in darkreader.js and a tiny fixes list.
 from omaweb import reader
@@ -281,6 +281,45 @@ host = Index(); host.load()
 check(not host.reader_for("https://example.com/")["paint"], "engine: reader off paints nothing")
 config.set_engine("reader", "auto")
 config.set_unthemed("skipme.test", False)
+
+# Fixes: the security baseline, installing, and how the host serves them.
+from omaweb import fixes
+good = ("/* ==OmaWebFix==\n@name GitHub tweak\n@match domain github.com\n@engine styles\n"
+        "==/OmaWebFix== */\n.Header { background: var(--omaweb-mantle) !important; }\n")
+reader_fix = ("/* ==OmaWebFix==\n@name Example\n@match domain example.com\n@engine reader\n"
+              "==/OmaWebFix== */\na { color: var(--omaweb-accent) !important; }\n")
+check(fixes.problems(good) == [], "fixes: a plain recoloring fix passes")
+for bad_css, label in [
+    (".x{background:url(https://evil.test/p.gif)}", "url()"),
+    ("@import 'https://evil.test/a.css';", "@import"),
+    (".x{background:u\\72l(x)}", "escape"),
+    (".x{behavior:url(x.htc)}", "behavior"),
+    ("@font-face{font-family:x}", "@font-face"),
+]:
+    check(fixes.problems(good + bad_css), f"fixes: refuses {label}")
+check("missing the ==OmaWebFix== header" in fixes.problems(".x{}"), "fixes: header required")
+outcome = fixes.install({"github": good, "example": reader_fix,
+                         "evil": good + ".x{background:url(https://evil.test/)}"})
+check(outcome["kept"] == ["example", "github"] and "evil" in outcome["refused"],
+      "fixes: install keeps good fixes and refuses bad ones")
+check(fixes.matches("https://gist.github.com/x", [{"type": "domain", "value": "github.com"}]),
+      "fixes: domain match covers subdomains, as Stylus does")
+host = Index(); host.load()
+check(any(b.get("fix") and b["file"] == "fix:github" for b in host.blocks),
+      "fixes: a styles fix joins the index after the styles")
+check(host.blocks[-1].get("fix"), "fixes: fixes come last")
+served = host.css("fix:github")
+check(served.startswith(":root{") and "--omaweb-accent:" in served and ".Header" in served,
+      "fixes: served with the theme's role variables")
+check(host.css("fix:evil") == "", "fixes: a refused fix is never served")
+answer = host.reader_for("https://example.com/")
+check("var(--omaweb-accent)" in answer["fix"]["css"] and "--omaweb-base:" in answer["fix"]["css"],
+      "fixes: a reader fix rides along with Dark Reader's fix")
+config.set_engine("fixes", False)
+host = Index(); host.load()
+check(not any(b.get("fix") for b in host.blocks), "engine: fixes off drops them")
+config.set_engine("fixes", True)
+fixes.install({})
 host = Index(); host.load()
 cfg_norm = config.normalize(
     {"darkreader": {"unthemed": [" a.test ", "a.test", "b.test", 3]}})

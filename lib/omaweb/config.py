@@ -21,8 +21,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "overrides": {},
     # Which engines paint. "styles": Catppuccin's userstyles. "reader": Dark
     # Reader's engine on pages no style covers; "auto" runs it unless the
-    # Dark Reader extension is installed, so the two never fight.
-    "engines": {"styles": True, "reader": "auto"},
+    # Dark Reader extension is installed, so the two never fight. "fixes":
+    # OmaWeb's per-site fixes from the omaweb-fixes repository.
+    "engines": {"styles": True, "reader": "auto", "fixes": True},
     "darkreader": {
         # Where the importable copy goes: Dark Reader's file picker hides
         # dot folders, so the default is Downloads. "" keeps only the copy in
@@ -68,6 +69,7 @@ def normalize(raw: Any) -> dict[str, Any]:
 
     eng = raw.get("engines") if isinstance(raw.get("engines"), dict) else {}
     styles = util.truthy(eng.get("styles", True))
+    fixes_on = util.truthy(eng.get("fixes", True))
     reader = eng.get("reader", "auto")
     reader = "auto" if reader in (None, "auto") else util.truthy(reader)
 
@@ -75,7 +77,7 @@ def normalize(raw: Any) -> dict[str, Any]:
         "version": 1,
         "theme": theme,
         "overrides": overrides,
-        "engines": {"styles": styles, "reader": reader},
+        "engines": {"styles": styles, "reader": reader, "fixes": fixes_on},
         "darkreader": {"unthemed": unthemed, "copyTo": copy_to},
     }
 
