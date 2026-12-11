@@ -107,6 +107,19 @@ than one browser profile, import it in each. If Stylus has Catppuccin styles
 of its own, turn one side off: `omaweb engine styles off`, or the styles in
 Stylus. `omaweb doctor` points it out.
 
+### Fixes for broken sites
+
+Sometimes a site's redesign slips past the Catppuccin style. YouTube did: it
+moved its colors to new scrambled names the style doesn't reach, so the page
+stayed YouTube's own dark gray. OmaWeb fills gaps like that with small fixes
+from [omaweb-fixes](https://github.com/AlxWolfenstein97/omaweb-fixes), its own
+repository. A fix names theme roles (background, text, accent) instead of
+colors, so it works in every theme. The YouTube fix is rebuilt every day from
+YouTube's live stylesheet, so the next reshuffle gets caught within a day.
+
+New fixes arrive with the weekly refresh, or right away with
+`omaweb engine fetch`. `omaweb engine fixes off` turns them off.
+
 ## Turn it off or remove it
 
 | You want to | Do this |
@@ -153,7 +166,7 @@ longer story of the family.
 <details>
 <summary><strong>How it works</strong> (for marketplace review and the curious)</summary>
 
-### Four pieces
+### Five pieces
 
 1. **The compiler.** `omaweb apply` downloads Catppuccin's `import.json`
    bundle of [userstyles](https://github.com/catppuccin/userstyles) once
@@ -188,6 +201,16 @@ longer story of the family.
    and a colored background or border keeps Dark Reader's lightness with the
    theme's hue. If a Dark Reader update renames those functions, the engine
    ships unpatched and `omaweb doctor` says so.
+
+5. **Fixes,** from
+   [omaweb-fixes](https://github.com/AlxWolfenstein97/omaweb-fixes), kept
+   apart so a new fix is data, not a new release of this plugin. The weekly
+   refresh downloads the repository's `fixes/` folder (a conditional request,
+   so a quiet week costs one small reply) into `~/.local/share/omaweb/fixes/`.
+   A fix is CSS written against `--omaweb-*` role variables; the host serves
+   it after every style with the theme's roles defined in front, and the
+   extension adds it only on pages a Catppuccin style paints. A fix for
+   reader pages rides along with Dark Reader's own fix for that site.
 
 The extension is packed and signed on your machine with a key that never
 leaves it (`~/.local/share/omaweb/webext/key.pem`, mode 0600), so its id is
@@ -229,14 +252,14 @@ installs the extension on its next start, and a newer pack on a later start.
   "version": 1,
   "theme": "auto",
   "overrides": { "twitter": false },
-  "engines": { "styles": true, "reader": "auto" },
+  "engines": { "styles": true, "reader": "auto", "fixes": true },
   "darkreader": { "unthemed": [] }
 }
 ```
 
 - `theme`: `auto` follows the desktop; a theme name pins the web to it.
 - `overrides`: per-style on or off. Missing styles are on.
-- `engines`: the two switches. `reader` is `true`, `false` or `auto` (on
+- `engines`: the three switches; `fixes` is OmaWeb's own per-site fixes. `reader` is `true`, `false` or `auto` (on
   unless the Dark Reader extension is installed in a browser profile).
 - `darkreader.unthemed`: sites both engines stay off. It's merged into every
   export, so a Dark Reader import can't wipe it.
@@ -296,6 +319,13 @@ uses its own.
   can't.
 - **The engine is checked.** The npm download must match npm's published
   sha512 integrity value, or it's thrown away and the last good copy stays.
+- **Fixes can only recolor.** OmaWeb checks every fix before it keeps it and
+  again before it uses it, the same checks the fixes repository runs on every
+  push: no `url()`, `image-set()`, `@import` or `@font-face` (nothing that
+  loads a file or reveals which pages you visit), nothing that runs code
+  (`expression()`, `behavior`, `-moz-binding`, `javascript:`), no backslash
+  escapes that could hide either, at most 256 KiB. A fix that fails is
+  refused and `omaweb doctor` names it.
 - **The bundle is data, not code.** The palette library is inlined instead of
   imported, and OmaWeb rejects `@plugin`, inline JavaScript, file-reading
   functions (`data-uri()`, `image-size()`) and any import that isn't plain
@@ -340,7 +370,7 @@ omaweb enable | disable <style>... | --all
 omaweb match <url> [--all]
 omaweb reset [--dry-run] [--yes] [--json] [--path FILE]
 omaweb theme show | list | use <name> | auto
-omaweb engine [show] [--json] | styles on|off | reader on|off|auto | fetch
+omaweb engine [show] [--json] | styles on|off | reader on|off|auto | fixes on|off | fetch
 omaweb state export [FILE] | import FILE [--replace]
 omaweb darkreader export | take | restore | unthemed <site> [--remove] | list | copy-to [PATH] [--off] [--default]
 omaweb browser detect | status [--json] | install [--no-policy] [--quiet] | remove [--keep-files]
@@ -357,7 +387,8 @@ covers the compiler, the LESS guard, the host protocol (index, chunked CSS,
 refused paths, live push), the extension pieces (key, id, policy, host
 registration), the 1.0 cleanup, the Dark Reader export, the reader (fixes parsing and
 picking, Dark Reader's site patterns, the accent patch, engine switches,
-skipped sites), enable and disable,
+skipped sites), the fixes (the security checks, refused fixes, role
+variables, styles and reader pages), enable and disable,
 the bundle diff, theme pinning and the state file. CI runs it on every push.
 
 ### Credits
@@ -370,6 +401,9 @@ the bundle diff, theme pinning and the state file. CI runs it on every push.
   and the per-site fixes for everything else. OmaWeb runs them unchanged
   apart from the accent patch.
 - [Omarchy](https://omarchy.org/): the theme pipeline and hooks.
+- [catppuccin/userstyles#2341](https://github.com/catppuccin/userstyles/pull/2341)
+  works on the same YouTube redesign upstream; OmaWeb's fix covers it until
+  that lands.
 
 </details>
 
