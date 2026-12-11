@@ -71,7 +71,8 @@ per-site fixes up to date on the same weekly schedule as the styles.
 OmaWeb also adds the Catppuccin way of placing colors on top: links and other
 blues land on your accent, a site's reds, greens and yellows on your theme's
 own, and tinted panels keep Dark Reader's darkness in your theme's hues. Grays
-stay with Dark Reader.
+land on your theme's own steps: text on its text and subtext shades, panels on
+its base, mantle and surfaces, borders on its surfaces.
 
 A Catppuccin style gets checked once its page loads: if most of the page
 is still off your theme (a logged-out front page the style wasn't written

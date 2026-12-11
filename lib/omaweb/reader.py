@@ -215,7 +215,9 @@ def engines(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
 
 # The Catppuccin roles the accent patch snaps colors to. OmaWeb's palette puts
 # the theme accent in mauve, as every OmaWeb style uses it (@accentColor: mauve).
-SNAP_ROLES = ("red", "peach", "yellow", "green", "teal", "mauve", "pink")
+SNAP_ROLES = ("red", "peach", "yellow", "green", "teal", "mauve", "pink",
+              "crust", "mantle", "base", "surface0", "surface1", "surface2",
+              "overlay0", "overlay1", "overlay2", "subtext0", "subtext1", "text")
 
 
 def theme(index: dict[str, Any]) -> dict[str, Any]:
@@ -241,8 +243,9 @@ def theme(index: dict[str, Any]) -> dict[str, Any]:
 # accent. This patch wraps Dark Reader's three color functions: a colored
 # (not gray) text becomes the theme's role color for its hue, blues and
 # purples (links, visited links) the accent; a colored background or border
-# keeps Dark Reader's lightness but takes the role's hue. Grays are left to
-# Dark Reader. Applied when the extension is packed, so it follows every
+# keeps Dark Reader's lightness but takes the role's hue. Grays land on the
+# theme's own gray steps, nearest by lightness: text on text..overlay0,
+# backgrounds on crust..surface2, borders on surface0..overlay1. Applied when the extension is packed, so it follows every
 # engine update; if Dark Reader renames these functions the engine ships
 # unpatched and `omaweb doctor` says so.
 
@@ -283,11 +286,35 @@ PATCH_HELPER = r"""
         if (h < 320) return "mauve";
         return "pink";
     }
+    const __omawebGrays = {
+        text: ["text", "subtext1", "subtext0", "overlay2", "overlay1", "overlay0"],
+        background: ["crust", "mantle", "base", "surface0", "surface1", "surface2"],
+        border: ["surface0", "surface1", "surface2", "overlay0", "overlay1"],
+    };
+    function __omawebLum(c) {
+        return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    }
+    function __omawebHex(c, a) {
+        if (a === 1) return "#" + [c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, "0")).join("");
+        return `rgba(${c.r}, ${c.g}, ${c.b}, ${a})`;
+    }
     function __omawebSnap(kind, rgb, theme, color) {
         const roles = theme && theme.omawebRoles;
         if (!roles || typeof color !== "string") return color;
         const src = __omawebHSL(rgb.r, rgb.g, rgb.b);
-        if (src.s < 0.24 || src.l < 0.12 || src.l > 0.95) return color;
+        if (src.s < 0.24 || src.l < 0.12 || src.l > 0.95) {
+            // A gray: the theme's gray step closest to Dark Reader's result.
+            const out = __omawebParse(color), want = __omawebLum(out);
+            let best = null, gap = Infinity;
+            for (const name of __omawebGrays[kind] || []) {
+                const c = roles[name] && __omawebParse(roles[name]);
+                if (!c) continue;
+                const d = Math.abs(__omawebLum(c) - want);
+                if (d < gap) { gap = d; best = c; }
+            }
+            // Far from every step (a light panel on a dark theme): leave it.
+            return best && gap <= 48 ? __omawebHex(best, out.a) : color;
+        }
         const role = __omawebParse(roles[__omawebRole(src.h)] || "");
         const out = __omawebParse(color);
         let r, g, b;
