@@ -366,7 +366,7 @@ function remapPage(roles, min, extra) {
 
 // Runs in the page once a style is in: after the page has loaded and settled,
 // is most of its background on the theme? If not, tell the worker.
-function checkStyle(roleColors) {
+function checkStyle(roleColors, twinColors = []) {
   if (globalThis.__omawebStyleCheck) return true;
   globalThis.__omawebStyleCheck = true;
   const run = () => setTimeout(() => {
@@ -382,6 +382,7 @@ function checkStyle(roleColors) {
       return a < 128 ? null : {r, g, b};
     };
     const roles = roleColors.map(rgba).filter(Boolean);
+    const twins = twinColors.map(rgba).filter(Boolean);
     const near = (a, b, d) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) <= d;
     // Nothing painted under a point means the browser's own canvas shows.
     const canvas = /dark/.test(getComputedStyle(document.documentElement).colorScheme)
@@ -402,7 +403,11 @@ function checkStyle(roleColors) {
     // Pure white is never a Catppuccin color, though (Latte's base is off-
     // white), so a page left white counts as off the theme in light themes too.
     const white = (c) => c.r >= 250 && c.g >= 250 && c.b >= 250;
-    const on = seen.filter((c) => !white(c) && roles.some((r) => near(c, r, 60))).length;
+    // The made-up twin (a fix painting a site set to the other mode) only
+    // counts when exact: fixes paint it as is, and loosely it would pass any
+    // plain page of that mode (Google's #f0f4f9 sits by a light twin's base).
+    const on = seen.filter((c) => !white(c) && (roles.some((r) => near(c, r, 60))
+      || twins.some((r) => near(c, r, 12)))).length;
     if (seen.length >= 10 && on / seen.length < 0.5) {
       chrome.runtime.sendMessage({omaweb: "style-failed"}).catch(() => {});
     }
@@ -451,10 +456,13 @@ async function paintReader(target, wanted, before) {
 
 function styleCheck(target) {
   if (!rolesCss) return Promise.resolve();
-  // The theme's roles and its made-up twin's (--omaweb-light-*, -dark-*):
-  // a fix may paint a site set to the other mode from the twin.
-  const roleColors = [...new Set([...rolesCss.matchAll(/--omaweb-[a-z0-9-]+:(#[0-9a-fA-F]{3,8})/g)].map((m) => m[1]))];
-  return chrome.scripting.executeScript({target, func: checkStyle, args: [roleColors], injectImmediately: true});
+  // The theme's roles, and its made-up twin's: a fix may paint a site set to
+  // the other mode from the twin (--omaweb-light-* or -dark-*).
+  const colors = (re) => [...new Set([...rolesCss.matchAll(re)].map((m) => m[1]))];
+  const roleColors = colors(/--omaweb-[a-z0-9]+:(#[0-9a-fA-F]{3,8})/g);
+  const twinColors = colors(/--omaweb-(?:light|dark)-[a-z0-9]+:(#[0-9a-fA-F]{3,8})/g)
+    .filter((c) => !roleColors.includes(c));
+  return chrome.scripting.executeScript({target, func: checkStyle, args: [roleColors, twinColors], injectImmediately: true});
 }
 
 async function paint(tabId, frameId, url, {fresh, loaded}) {
