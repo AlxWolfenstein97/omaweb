@@ -267,6 +267,8 @@ ld, ok = reader.patch_script(sample + "        const m = c.match(\n            "
 check(ok and reader.LIGHT_DARK[1] in ld and reader.LIGHT_DARK[0] not in ld,
       "reader: light-dark() takes hex colors")
 check(reader.patch_script(sample)[1], "reader: the accent patch applies without the light-dark() line")
+half = reader.patch_script(sample + "const schemeColor = isSystemDarkModeEnabled()\n    ? match[3]\n    : match[1];\n")[0]
+check("const schemeColor = match[1];" in half, "reader: light-dark() takes the light half")
 check(set(reader.theme(index)["omawebRoles"]) == set(reader.SNAP_ROLES),
       "reader: theme carries the Catppuccin roles")
 config.set_unthemed("skipme.test", True)

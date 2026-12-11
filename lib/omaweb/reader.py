@@ -335,10 +335,15 @@ PATCH_HELPER = r"""
 # Dark Reader reads light-dark(a, b) only when a and b are color names or
 # functions, so light-dark(#fff, #131314) (how Google's Material 3 apps write
 # their palette) isn't a color to it: those variables keep the site's own dark
-# mode instead of the theme. This lets hex colors through too. Optional: if
-# upstream changes the line, the rest of the patch still applies.
+# mode instead of the theme. This lets hex colors through too. It also takes
+# the light half always: Dark Reader's color functions turn a light site's
+# colors into the theme's, so the dark half, darkened again, landed a step
+# low (the page on crust, its text on subtext1). Optional: if upstream
+# changes these lines, the rest of the patch still applies.
 LIGHT_DARK = (r"/^light-dark\(\s*([a-z]+(\(.*\))?),\s*([a-z]+(\(.*\))?)\s*\)$/",
               r"/^light-dark\(\s*([a-z]+(\(.*\))?|#[0-9a-f]{3,8}),\s*([a-z]+(\(.*\))?|#[0-9a-f]{3,8})\s*\)$/")
+
+LIGHT_HALF = re.compile(r"(const schemeColor = )isSystemDarkModeEnabled\(\)\s*\?\s*match\[3\]\s*:\s*match\[1\];")
 
 
 def patch_script(text: str) -> tuple[str, bool]:
@@ -347,6 +352,7 @@ def patch_script(text: str) -> tuple[str, bool]:
         return text, False
     if text.count(LIGHT_DARK[0]) == 1:
         text = text.replace(*LIGHT_DARK)
+    text = LIGHT_HALF.sub(r"\1match[1];", text, count=1)
     for kind, anchor in PATCH_TARGETS.items():
         name = anchor.split("(")[0].split()[-1]
         inner = f"__omaweb{name}"
