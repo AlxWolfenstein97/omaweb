@@ -15,7 +15,9 @@ runs code or hides either behind an escape. A fix that fails is skipped.
 
 A fix's header says where it applies and on which engine's pages:
 ``styles`` (on top of a Catppuccin style, and the remap), ``remap`` (the
-remap only), ``reader`` (with Dark Reader's engine) or ``any``.
+remap only), ``reader`` (with Dark Reader's engine) or ``any``. A fix may
+also say ``@remap off``: the remap leaves its pages to the reader, for sites
+whose color variables don't drive what they paint.
 """
 
 from __future__ import annotations
@@ -97,6 +99,8 @@ def problems(text: str) -> list[str]:
             found.append(f"bad @match {match}")
     if info.get("engine", "styles") not in ENGINES:
         found.append(f"bad @engine {info.get('engine')}")
+    if info.get("remap", "on") not in ("on", "off"):
+        found.append(f"bad @remap {info.get('remap')}")
     for pattern, label in FORBIDDEN:
         if pattern.search(text):
             found.append(f"uses {label}")
@@ -187,6 +191,7 @@ def load() -> list[dict[str, Any]]:
         info = parse_header(text) or {}
         out.append({"id": path.stem, "name": info.get("name") or path.stem,
                     "engine": info.get("engine", "styles"), "match": info["match"],
+                    "remap": info.get("remap", "on") != "off",
                     "css": text})
     return out
 

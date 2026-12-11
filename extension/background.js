@@ -257,8 +257,12 @@ function remapPage(roles, min, extra) {
         let c = null;
         for (let el = document.elementFromPoint(x, y); el; el = el.parentElement) {
           if (/^(img|video|canvas|svg|picture|iframe)$/i.test(el.tagName)) { c = ""; break; }
-          const bg = getComputedStyle(el).backgroundColor;
-          if (lum(bg) != null) { c = bg; break; }
+          const st = getComputedStyle(el);
+          // A gradient paints over the color: judge by its first stop.
+          const stop = /gradient/.test(st.backgroundImage)
+            && (st.backgroundImage.match(/(rgba?|color|oklch|oklab|hsla?)\([^()]*\)|#[0-9a-f]{3,8}\b/i) || [])[0];
+          if (stop && lum(stop) != null) { c = stop; break; }
+          if (lum(st.backgroundColor) != null) { c = st.backgroundColor; break; }
         }
         if (c !== "") found.push(c || canvasColor());
       }
@@ -490,16 +494,29 @@ async function paint(tabId, frameId, url, {fresh, loaded}) {
   else injected.delete(key);
 }
 
+// One frame's paints run one after another: a page that loads fast fires
+// DOMContentLoaded while its commit paint is still waiting on the host, and
+// two paints at once would each judge by the other's half-written state.
+const queues = new Map();
+function queuePaint(tabId, frameId, url, opts) {
+  const key = tabId + ":" + frameId;
+  const next = (queues.get(key) || Promise.resolve())
+    .then(() => paint(tabId, frameId, url, opts)).catch(() => {});
+  queues.set(key, next);
+  next.then(() => { if (queues.get(key) === next) queues.delete(key); });
+  return next;
+}
 // A new document starts clean; paint it as early as the browser allows.
 chrome.webNavigation.onCommitted.addListener(({tabId, frameId, url}) => {
-  paint(tabId, frameId, url, {fresh: true, loaded: false});
+  injected.delete(tabId + ":" + frameId);
+  queuePaint(tabId, frameId, url, {fresh: true, loaded: false});
 });
 // Single-page apps change the URL without a new document.
 chrome.webNavigation.onDOMContentLoaded.addListener(({tabId, frameId, url}) => {
-  paint(tabId, frameId, url, {fresh: false, loaded: true});
+  queuePaint(tabId, frameId, url, {fresh: false, loaded: true});
 });
 chrome.webNavigation.onHistoryStateUpdated.addListener(({tabId, frameId, url}) => {
-  paint(tabId, frameId, url, {fresh: false, loaded: true});
+  queuePaint(tabId, frameId, url, {fresh: false, loaded: true});
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   for (const key of [...injected.keys()]) if (key.startsWith(tabId + ":")) injected.delete(key);
@@ -520,12 +537,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg && msg.omaweb === "style-failed" && sender.tab && sender.url) {
     styleMisses.set(pageKey(sender.url), true);
     if (styleMisses.size > 500) styleMisses.delete(styleMisses.keys().next().value);
-    paint(sender.tab.id, sender.frameId || 0, sender.url, {fresh: false, loaded: true});
+    queuePaint(sender.tab.id, sender.frameId || 0, sender.url, {fresh: false, loaded: true});
     return false;
   }
   if (msg && msg.omaweb === "remap-failed" && sender.tab && sender.url) {
     try { remapHosts.set(new URL(sender.url).hostname.toLowerCase(), false); } catch (e) { return false; }
-    paint(sender.tab.id, sender.frameId || 0, sender.url, {fresh: false, loaded: true});
+    queuePaint(sender.tab.id, sender.frameId || 0, sender.url, {fresh: false, loaded: true});
     return false;
   }
   if (!msg || msg.omaweb !== "fetch" || typeof msg.url !== "string") return false;
@@ -555,7 +572,7 @@ async function paintOpenTabs() {
     if (!tab.id || !tab.url) continue;
     const frames = await chrome.webNavigation.getAllFrames({tabId: tab.id}).catch(() => null);
     for (const frame of frames || [{frameId: 0, url: tab.url}]) {
-      paint(tab.id, frame.frameId, frame.url, {fresh: false, loaded: true});
+      queuePaint(tab.id, frame.frameId, frame.url, {fresh: false, loaded: true});
     }
   }
 }

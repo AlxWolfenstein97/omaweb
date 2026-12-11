@@ -124,7 +124,8 @@ class Index:
             return {"paint": False, "remap": False}
         if any(reader.url_matches(url, pattern) for pattern in self.skip):
             return {"paint": False, "remap": False}
-        remap = bool(self.engines["remap"] and self.roles_css)
+        remap = bool(self.engines["remap"] and self.roles_css) and not any(
+            not f["remap"] and fixes.matches(url, f["match"]) for f in self.fixes)
         # The remap paints in role colors like a style does, so the fixes
         # written for styled pages (cookie banners and such) apply there too.
         remap_css = "\n".join(f["css"] for f in self.fixes

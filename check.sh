@@ -328,6 +328,11 @@ check("var(--omaweb-accent)" in answer["fix"]["css"] and "--omaweb-base:" in ans
 check(".Header" in host.reader_for("https://github.com/x")["remapCss"]
       and "var(--omaweb-accent)" not in host.reader_for("https://example.com/")["remapCss"],
       "fixes: a styles fix also rides with the remap; a reader fix doesn't")
+check(fixes.problems(good.replace("@engine styles", "@engine styles\n@remap maybe")), "fixes: refuses a bad @remap")
+fixes.install({"github": good, "example": reader_fix.replace("@engine reader", "@engine reader\n@remap off")})
+host = Index(); host.load()
+check(not host.reader_for("https://example.com/")["remap"] and host.reader_for("https://github.com/")["remap"],
+      "fixes: @remap off hands a site to the reader")
 config.set_engine("fixes", False)
 host = Index(); host.load()
 check(not any(b.get("fix") for b in host.blocks), "engine: fixes off drops them")
