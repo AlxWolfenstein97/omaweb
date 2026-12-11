@@ -332,10 +332,21 @@ PATCH_HELPER = r"""
 """
 
 
+# Dark Reader reads light-dark(a, b) only when a and b are color names or
+# functions, so light-dark(#fff, #131314) (how Google's Material 3 apps write
+# their palette) isn't a color to it: those variables keep the site's own dark
+# mode instead of the theme. This lets hex colors through too. Optional: if
+# upstream changes the line, the rest of the patch still applies.
+LIGHT_DARK = (r"/^light-dark\(\s*([a-z]+(\(.*\))?),\s*([a-z]+(\(.*\))?)\s*\)$/",
+              r"/^light-dark\(\s*([a-z]+(\(.*\))?|#[0-9a-f]{3,8}),\s*([a-z]+(\(.*\))?|#[0-9a-f]{3,8})\s*\)$/")
+
+
 def patch_script(text: str) -> tuple[str, bool]:
     """Dark Reader's engine with the accent patch, and whether it applied."""
     if any(text.count(anchor) != 1 for anchor in PATCH_TARGETS.values()):
         return text, False
+    if text.count(LIGHT_DARK[0]) == 1:
+        text = text.replace(*LIGHT_DARK)
     for kind, anchor in PATCH_TARGETS.items():
         name = anchor.split("(")[0].split()[-1]
         inner = f"__omaweb{name}"

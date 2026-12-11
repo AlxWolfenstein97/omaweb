@@ -263,6 +263,10 @@ check(ok and patched.count("__omawebSnap(") == 4 and "function __omawebHSL" in p
       "reader: accent patch wraps the three color functions")
 check(reader.patch_script("no anchors here") == ("no anchors here", False),
       "reader: accent patch leaves a changed engine alone")
+ld, ok = reader.patch_script(sample + "        const m = c.match(\n            " + reader.LIGHT_DARK[0] + "\n        );\n")
+check(ok and reader.LIGHT_DARK[1] in ld and reader.LIGHT_DARK[0] not in ld,
+      "reader: light-dark() takes hex colors")
+check(reader.patch_script(sample)[1], "reader: the accent patch applies without the light-dark() line")
 check(set(reader.theme(index)["omawebRoles"]) == set(reader.SNAP_ROLES),
       "reader: theme carries the Catppuccin roles")
 config.set_unthemed("skipme.test", True)
