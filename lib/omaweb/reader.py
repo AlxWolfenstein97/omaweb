@@ -205,8 +205,12 @@ def engines(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
         remap: bool | str = False if dark_reader_installed() else "sites"
     else:
         remap = bool(remap_setting)
+    # "theme": every site follows the theme, whatever its own light/dark
+    # switch says (Omarchy's way). "site": a site set to the other mode gets
+    # the theme's made-up twin where a fix knows the site's mode.
+    modes = setting.get("modes", "theme") if setting.get("modes") in ("theme", "site") else "theme"
     return {"styles": styles, "reader": reader and available(),
-            "fixes": bool(setting.get("fixes", True)), "remap": remap,
+            "fixes": bool(setting.get("fixes", True)), "remap": remap, "modes": modes,
             "readerSetting": reader_setting, "readerAvailable": available(),
             "remapSetting": remap_setting}
 

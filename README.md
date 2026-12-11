@@ -114,6 +114,9 @@ omaweb engine styles off    # no Catppuccin styles; the remap and reader paint e
 omaweb engine remap on      # try the remap first on every site with color variables
 omaweb engine reader off    # styles and remap only; other sites stay as they are
 omaweb engine reader auto   # the default (see below), and the same for remap
+omaweb engine modes site    # a site set to the other mode (YouTube on light, say)
+                            # gets a twin of the theme made in that mode
+omaweb engine modes theme   # the default: every site follows the theme
 ```
 
 **Already use Dark Reader or Stylus?** On `auto`, the remap and the reader stay off while

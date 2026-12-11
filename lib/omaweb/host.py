@@ -87,7 +87,7 @@ class Index:
         self.skip = reader.skip_patterns(cfg)
         roles = (data.get("theme") or {}).get("roles") or {}
         mode = (data.get("theme") or {}).get("mode") or "dark"
-        self.roles_css = fixes.roles_css(roles, mode) if roles else ""
+        self.roles_css = fixes.roles_css(roles, mode, self.engines["modes"] == "site") if roles else ""
         self.fixes = fixes.load() if self.engines["fixes"] and roles else []
         root = data.get("cssRoot")
         self.root = Path(root) if root else None

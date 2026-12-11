@@ -274,6 +274,8 @@ check(twin["base"] > "#d" and twin["text"] < "#4" and twin["crust"] < twin["base
 css = fixmod.roles_css({"base": "#1e1e2e", "text": "#cdd6f4"}, "dark")
 check("--omaweb-dark-base:#1e1e2e" in css and "--omaweb-light-base:#" in css and "--omaweb-base:#1e1e2e" in css,
       "fixes: roles per mode, the theme's own and its twin")
+check("--omaweb-light-base:#1e1e2e" in fixmod.roles_css({"base": "#1e1e2e", "text": "#cdd6f4"}, "dark", False),
+      "fixes: with the theme winning, both modes are the theme")
 half = reader.patch_script(sample + "const schemeColor = isSystemDarkModeEnabled()\n    ? match[3]\n    : match[1];\n")[0]
 check("const schemeColor = match[1];" in half, "reader: light-dark() takes the light half")
 check(set(reader.theme(index)["omawebRoles"]) == set(reader.SNAP_ROLES),

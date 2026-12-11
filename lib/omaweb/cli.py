@@ -525,6 +525,7 @@ def _engine_report(cfg: dict) -> dict:
         "fixes": resolved["fixes"],
         "remap": resolved["remap"],
         "remapSetting": resolved["remapSetting"],
+        "modes": resolved["modes"],
         "fixesInstalled": [f["id"] for f in fixes.load()],
         "readerSetting": resolved["readerSetting"],
         "readerVersion": reader.version(),
@@ -540,6 +541,13 @@ def cmd_engine(args: argparse.Namespace) -> int:
             webext.build()
         fixes.fetch(quiet=args.quiet)
         return 1 if result.get("error") and not reader.available() else 0
+
+    if args.action == "modes":
+        config.set_engine("modes", args.state)
+        if not args.quiet:
+            print("omaweb: " + ("every site follows the theme" if args.state == "theme" else
+                  "a site set to the other mode gets the theme's made-up twin")
+                  + "; open tabs follow in a second or two")
 
     if args.action in ("styles", "reader", "fixes", "remap"):
         value = args.state
@@ -575,6 +583,8 @@ def cmd_engine(args: argparse.Namespace) -> int:
                        if report["darkReaderExtension"] else " (auto)")
     print(f"remap:   {remap_text}  (color variables pointed at the theme's roles, instead of Dark Reader)")
     print(f"reader:  {state_text}  (every other page{version})")
+    print(f"modes:   {report['modes']}  (" + ("every site follows the theme, whatever its own light/dark switch says)"
+          if report["modes"] == "theme" else "a site set to the other mode gets the theme's made-up twin)"))
     installed = report["fixesInstalled"]
     print(f"fixes:   {'on' if report['fixes'] else 'off'}  ({len(installed)} from omaweb-fixes"
           + (f": {', '.join(installed)}" if installed else "") + ")")
@@ -1043,6 +1053,9 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--quiet", action="store_true")
     e = en.add_parser("fixes", help="OmaWeb's per-site fixes on or off")
     e.add_argument("state", choices=["on", "off"])
+    e.add_argument("--quiet", action="store_true")
+    e = en.add_parser("modes", help="theme: sites follow the theme; site: a site's own light/dark switch picks the theme or its made-up twin")
+    e.add_argument("state", choices=["theme", "site"])
     e.add_argument("--quiet", action="store_true")
     e = en.add_parser("fetch", help="download or update Dark Reader's engine and fixes, and OmaWeb's fixes")
     e.add_argument("--quiet", action="store_true")

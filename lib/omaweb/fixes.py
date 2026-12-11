@@ -256,12 +256,13 @@ def opposite(roles: dict[str, str]) -> dict[str, str]:
     return out
 
 
-def roles_css(roles: dict[str, str], mode: str = "dark") -> str:
+def roles_css(roles: dict[str, str], mode: str = "dark", twin: bool = True) -> str:
     """The theme's roles as --omaweb-* variables, accent included, and the
     same roles per mode: --omaweb-<mode>-* is the theme itself in its own
     mode and the made-up twin in the other, for fixes that paint a site in
-    the mode the site was set to."""
-    flip = opposite(roles)
+    the mode the site was set to. Without ``twin`` (the user's choice: the
+    theme wins), both are the theme itself."""
+    flip = opposite(roles) if twin else roles
     own, other = ("light", "dark") if mode == "light" else ("dark", "light")
     sets = {"": roles, f"{own}-": roles, f"{other}-": flip}
     parts = []
