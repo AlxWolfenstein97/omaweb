@@ -2,9 +2,10 @@
 
 **Your desktop follows your Omarchy theme, but websites don't. OmaWeb paints
 GitHub, Wikipedia, YouTube, Reddit, Hacker News and many more sites in your
-theme's colors, using Catppuccin's well-loved website styles. Every other
-site gets Dark Reader's engine, run by OmaWeb in the same colors, with links
-on your accent. Switch themes and open tabs repaint by themselves, no reload
+theme's colors, using Catppuccin's well-loved website styles. Sites built on
+color variables (most modern ones) get those variables pointed at your theme,
+and every other site gets Dark Reader's engine, run by OmaWeb in the same
+colors, with links on your accent. Switch themes and open tabs repaint by themselves, no reload
 needed.**
 
 ![OmaWeb on Hackerman: catppuccin/userstyles, crates.io, Hacker News and Wikipedia](preview.png)
@@ -60,9 +61,24 @@ Gmail and ChatGPT.
 
 ![OmaWeb on Catppuccin Latte: Wikipedia, GitHub, crates.io and docs.rs](preview-latte.png)
 
+## Sites without a style: the remap
+
+Most modern sites keep their palette in CSS variables: Tailwind, Material,
+GitHub's Primer and most design systems work that way. On a site no
+Catppuccin style covers, OmaWeb reads those variables as the page loads and
+points each one at your theme, the way Catppuccin places colors: grays by
+where they sit between the page and its text, so panels, borders and muted
+text land on your theme's own steps; colors by hue, links and blues on your
+accent; pale tints as tints of your background. It's exact, not a guess:
+the page ends up in the same colors as your terminal and bar.
+
+A page with too few color variables (under 15) goes to the reader instead.
+Pictures can't be recolored, so a photo or gradient banner stays as it is.
+`omaweb engine remap off` hands every such page to the reader.
+
 ## Every other site: the reader
 
-Sites with no Catppuccin style get Dark Reader's engine instead, run by
+Sites with no Catppuccin style and no color variables get Dark Reader's engine instead, run by
 OmaWeb itself in your theme's colors. Nothing to install or import: theme
 switches repaint these tabs too. OmaWeb keeps Dark Reader's engine and its
 list of per-site fixes up to date on the same weekly schedule as the styles.
@@ -72,8 +88,8 @@ blues land on your accent, a site's reds, greens and yellows on your theme's
 own, and tinted panels keep Dark Reader's darkness in your theme's hues. Grays
 stay with Dark Reader.
 
-Each page gets one engine, never both: a Catppuccin style if one covers it,
-the reader otherwise.
+Each page gets one engine, never two: a Catppuccin style if one covers it,
+the remap if the page keeps its colors in variables, the reader otherwise.
 
 **Choosing per site:**
 
@@ -87,17 +103,18 @@ the reader otherwise.
 `omaweb darkreader list` shows the sites you left unthemed. Open tabs follow
 within a second or two.
 
-### The two engines
+### The engines
 
-`omaweb engine` shows both. Each has its own switch:
+`omaweb engine` shows them all. Each has its own switch:
 
 ```bash
-omaweb engine styles off    # no Catppuccin styles; the reader paints every site
-omaweb engine reader off    # styles only; other sites stay as they are
-omaweb engine reader auto   # the default (see below)
+omaweb engine styles off    # no Catppuccin styles; the remap and reader paint every site
+omaweb engine remap off     # sites without a style all go to the reader
+omaweb engine reader off    # styles and remap only; other sites stay as they are
+omaweb engine reader auto   # the default (see below), and the same for remap
 ```
 
-**Already use Dark Reader or Stylus?** On `auto`, the reader stays off while
+**Already use Dark Reader or Stylus?** On `auto`, the remap and the reader stay off while
 the Dark Reader extension is installed in your browser, so the two never
 paint the same page, and comes on by itself if you remove it. To keep your
 own Dark Reader in your theme's colors, `omaweb darkreader export` writes a
@@ -166,7 +183,7 @@ longer story of the family.
 <details>
 <summary><strong>How it works</strong> (for marketplace review and the curious)</summary>
 
-### Five pieces
+### Six pieces
 
 1. **The compiler.** `omaweb apply` downloads Catppuccin's `import.json`
    bundle of [userstyles](https://github.com/catppuccin/userstyles) once
@@ -178,7 +195,7 @@ longer story of the family.
    browser starts when the extension asks. It sends the index, serves the CSS
    files named in it and nothing else, and tells the extension when a
    rebuild rewrites the index.
-3. **The extension,** `extension/` in this repository (about 320 lines of
+3. **The extension,** `extension/` in this repository (about 450 lines of
    JavaScript). It matches each page against the index the way Stylus does,
    and adds the CSS after the page's own stylesheets, as Stylus does, so the
    style wins ties. When the host reports a new index, it swaps the CSS in
@@ -211,6 +228,20 @@ longer story of the family.
    it after every style with the theme's roles defined in front, and the
    extension adds it only on pages a Catppuccin style paints. A fix for
    reader pages rides along with Dark Reader's own fix for that site.
+
+6. **The remap,** in the extension. On a page no style covers, once the
+   page's HTML is in, it reads the root's computed custom properties, keeps
+   the ones that are colors (any CSS color, read through a canvas), finds
+   whether the page is light or dark from the backgrounds under a grid of
+   points, and maps each color the way `omaweb-fixes`' generator does:
+   grays onto the Catppuccin ramp by position between page and text, colors
+   by hue, near-page colors as `color-mix` tints, transparency kept. The
+   result is one constructed stylesheet of `--name: var(--omaweb-role)`
+   declarations on the root, with the theme's roles (from the host) in front;
+   it reads and sets colors and nothing else. It runs again when the page
+   finishes loading and on every theme switch. Fewer than 15 color variables
+   and the page goes to the reader. The worker remembers which sites have
+   variables, so a second visit skips the reader without waiting.
 
 The extension is packed and signed on your machine with a key that never
 leaves it (`~/.local/share/omaweb/webext/key.pem`, mode 0600), so its id is
@@ -252,15 +283,16 @@ installs the extension on its next start, and a newer pack on a later start.
   "version": 1,
   "theme": "auto",
   "overrides": { "twitter": false },
-  "engines": { "styles": true, "reader": "auto", "fixes": true },
+  "engines": { "styles": true, "reader": "auto", "fixes": true, "remap": "auto" },
   "darkreader": { "unthemed": [] }
 }
 ```
 
 - `theme`: `auto` follows the desktop; a theme name pins the web to it.
 - `overrides`: per-style on or off. Missing styles are on.
-- `engines`: the three switches; `fixes` is OmaWeb's own per-site fixes. `reader` is `true`, `false` or `auto` (on
-  unless the Dark Reader extension is installed in a browser profile).
+- `engines`: the four switches; `fixes` is OmaWeb's own per-site fixes.
+  `reader` and `remap` are `true`, `false` or `auto` (on unless the Dark
+  Reader extension is installed in a browser profile).
 - `darkreader.unthemed`: sites both engines stay off. It's merged into every
   export, so a Dark Reader import can't wipe it.
 
@@ -308,7 +340,7 @@ uses its own.
 - **Nobody else can publish an update** to your OmaWeb extension: the
   signing key stays on this machine.
 - **Small permissions:** `nativeMessaging`, `scripting` and `webNavigation`,
-  plus host access to add CSS and the reader. No storage, no remote code
+  plus host access to add CSS, the remap and the reader. No storage, no remote code
   loading: the reader is the engine packed into the extension on this
   machine.
 - **The reader's one network path.** Dark Reader reads cross-site
@@ -370,7 +402,7 @@ omaweb enable | disable <style>... | --all
 omaweb match <url> [--all]
 omaweb reset [--dry-run] [--yes] [--json] [--path FILE]
 omaweb theme show | list | use <name> | auto
-omaweb engine [show] [--json] | styles on|off | reader on|off|auto | fixes on|off | fetch
+omaweb engine [show] [--json] | styles on|off | remap on|off|auto | reader on|off|auto | fixes on|off | fetch
 omaweb state export [FILE] | import FILE [--replace]
 omaweb darkreader export | take | restore | unthemed <site> [--remove] | list | copy-to [PATH] [--off] [--default]
 omaweb browser detect | status [--json] | install [--no-policy] [--quiet] | remove [--keep-files]
@@ -387,7 +419,7 @@ covers the compiler, the LESS guard, the host protocol (index, chunked CSS,
 refused paths, live push), the extension pieces (key, id, policy, host
 registration), the 1.0 cleanup, the Dark Reader export, the reader (fixes parsing and
 picking, Dark Reader's site patterns, the accent patch, engine switches,
-skipped sites), the fixes (the security checks, refused fixes, role
+skipped sites), the remap's switches and skipped sites, the fixes (the security checks, refused fixes, role
 variables, styles and reader pages), enable and disable,
 the bundle diff, theme pinning and the state file. CI runs it on every push.
 
