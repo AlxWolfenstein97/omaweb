@@ -399,7 +399,10 @@ function checkStyle(roleColors) {
       }
     }
     // Styles mix their own shades from the roles: a loose match is fine.
-    const on = seen.filter((c) => roles.some((r) => near(c, r, 60))).length;
+    // Pure white is never a Catppuccin color, though (Latte's base is off-
+    // white), so a page left white counts as off the theme in light themes too.
+    const white = (c) => c.r >= 250 && c.g >= 250 && c.b >= 250;
+    const on = seen.filter((c) => !white(c) && roles.some((r) => near(c, r, 60))).length;
     if (seen.length >= 10 && on / seen.length < 0.5) {
       chrome.runtime.sendMessage({omaweb: "style-failed"}).catch(() => {});
     }
