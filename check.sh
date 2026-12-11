@@ -361,6 +361,8 @@ fixes.install({"skip": reader_fix.replace("@engine reader", "@engine reader\n@st
 host = Index(); host.load()
 check(host.message()["styleSkip"] == [[{"type": "domain", "value": "example.com"}]],
       "fixes: @styles off reaches the extension")
+from omaweb.host import OVERLAY_STYLES
+check("shinigami-eyes" in OVERLAY_STYLES, "host: add-on styles are overlays")
 config.set_engine("fixes", False)
 host = Index(); host.load()
 check(not any(b.get("fix") for b in host.blocks), "engine: fixes off drops them")

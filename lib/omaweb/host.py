@@ -53,6 +53,13 @@ def receive() -> dict[str, Any] | None:
     return value if isinstance(value, dict) else {}
 
 
+# Catppuccin styles for browser add-ons, not sites: they color the add-on's
+# own markers on pages they don't otherwise touch. They ride along where a
+# real style paints, but don't make a page "styled": Dark Reader paints the
+# rest at once instead of after the style check fails.
+OVERLAY_STYLES = {"shinigami-eyes", "indie-wiki-buddy"}
+
+
 class Index:
     def __init__(self) -> None:
         self.path = util.index_path()
@@ -99,7 +106,10 @@ class Index:
                     if m.get("type") and m.get("value")
                 ]
                 if rel and rules:
-                    blocks.append({"file": rel, "matches": rules})
+                    block = {"file": rel, "matches": rules}
+                    if style.get("id") in OVERLAY_STYLES:
+                        block["overlay"] = True
+                    blocks.append(block)
         self.blocks = blocks if self.engines["styles"] else []
         # Fixes for styled pages go last, after every style; the extension
         # only uses them on pages a style paints.

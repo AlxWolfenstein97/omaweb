@@ -165,8 +165,10 @@ async function cssForUrl(url) {
   if (styleMisses.has(pageKey(url))) return "";
   if (styleSkip.some((rules) => rules.some((rule) => matches(rule, url, host)))) return "";
   const hit = blocks.filter((block) => block.matches.some((rule) => matches(rule, url, host)));
-  // OmaWeb fixes for styled pages only count where a Catppuccin style paints.
-  if (!hit.some((block) => !block.fix)) return "";
+  // OmaWeb fixes for styled pages only count where a Catppuccin style paints,
+  // and so do the styles for browser add-ons (overlay), which color only the
+  // add-on's markers.
+  if (!hit.some((block) => !block.fix && !block.overlay)) return "";
   const files = hit.map((block) => block.file);
   return (await Promise.all(files.map(cssFor))).join("\n");
 }
