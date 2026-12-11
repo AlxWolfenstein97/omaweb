@@ -78,7 +78,8 @@ function onHostMessage(msg) {
     const req = requests.get(msg.id);
     if (!req) return;
     requests.delete(msg.id);
-    req.resolve({paint: !!msg.paint, remap: !!msg.remap, fix: msg.fix || null});
+    req.resolve({paint: !!msg.paint, remap: !!msg.remap,
+    remapCss: typeof msg.remapCss === "string" ? msg.remapCss : "", fix: msg.fix || null});
   } else if (msg.type === "css") {
     const req = requests.get(msg.id);
     if (!req) return;
@@ -225,7 +226,7 @@ function readerLoaded() {
 // Runs in the page (isolated world). Reads the root's color variables as the
 // browser resolves them and points each at a theme role. Returns how many it
 // remapped; below `min` it paints nothing and the page goes to the reader.
-function remapPage(roles, min) {
+function remapPage(roles, min, extra) {
   const key = "__omawebRemap";
   const old = globalThis[key];
   const root = document.documentElement;
@@ -246,19 +247,24 @@ function remapPage(roles, min) {
     const x = c && rgba(c);
     return !x || x.a < 0.5 ? null : (0.2126 * x.r + 0.7152 * x.g + 0.0722 * x.b) / 255;
   };
-  // The background under a grid of points: the topmost opaque one.
+  // The background under a grid of points: the topmost opaque one, or the
+  // browser's own canvas when nothing on the page has a background.
+  const canvasColor = () => /dark/.test(getComputedStyle(root).colorScheme) ? "#121212" : "#ffffff";
   const backgrounds = () => {
     const found = [];
     for (let y = 60; y < innerHeight; y += 120) {
       for (let x = 40; x < innerWidth; x += 160) {
+        let c = null;
         for (let el = document.elementFromPoint(x, y); el; el = el.parentElement) {
-          if (/^(img|video|canvas|svg|picture|iframe)$/i.test(el.tagName)) break;
-          const c = getComputedStyle(el).backgroundColor;
-          if (lum(c) != null) { found.push(c); break; }
+          if (/^(img|video|canvas|svg|picture|iframe)$/i.test(el.tagName)) { c = ""; break; }
+          const bg = getComputedStyle(el).backgroundColor;
+          if (lum(bg) != null) { c = bg; break; }
         }
+        if (c !== "") found.push(c || canvasColor());
       }
     }
-    if (!found.length) found.push(getComputedStyle(root).backgroundColor);
+    if (!found.length) found.push(lum(getComputedStyle(root).backgroundColor) != null
+      ? getComputedStyle(root).backgroundColor : canvasColor());
     return found;
   };
   // Is the page light or dark? The median of those backgrounds.
@@ -299,7 +305,7 @@ function remapPage(roles, min) {
   }
   if (out.length < min) return out.length ? -out.length : 0;
   const sheet = globalThis[key] || (globalThis[key] = new CSSStyleSheet());
-  sheet.replaceSync(`${roles}\n:root, :root > body { ${out.join(";")} }`);
+  sheet.replaceSync(`${roles}\n:root, :root > body { ${out.join(";")} }\n${extra || ""}`);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter((x) => x !== sheet), sheet];
   // Did it take? Plenty of sites define color variables but paint the page
   // with fixed colors. If most of the page's background is still off the
@@ -311,21 +317,42 @@ function remapPage(roles, min) {
     .map((r) => rgba(after.getPropertyValue(`--omaweb-${r}`).trim())).filter(Boolean);
   const base = rgba(after.getPropertyValue("--omaweb-base").trim());
   const near = (a, b, d) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) <= d;
-  const seen = backgrounds().map(rgba).filter(Boolean);
-  const onTheme = seen.filter((c) => roleColors.some((r) => near(c, r, 24)) || (base && near(c, base, 70))).length;
-  if (seen.length && onTheme / seen.length < 0.75) {
+  const offTheme = () => {
+    const seen = backgrounds().map(rgba).filter(Boolean);
+    const on = seen.filter((c) => roleColors.some((r) => near(c, r, 24)) || (base && near(c, base, 70))).length;
+    return seen.length > 0 && on / seen.length < 0.75;
+  };
+  if (offTheme()) {
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sheet);
     return -out.length;
   }
   root.setAttribute("data-omaweb-page", light ? "light" : "dark");
+  // Gave up on a later look: the worker hands the page to the reader.
+  const failed = () => chrome.runtime.sendMessage({omaweb: "remap-failed"}).catch(() => {});
+  // Once the page has settled (app shells draw late), look once more.
+  const settle = () => {
+    if (globalThis.__omawebRemapSettle) return;
+    globalThis.__omawebRemapSettle = true;
+    setTimeout(() => {
+      globalThis.__omawebRemapSettle = false;
+      if (!document.adoptedStyleSheets.includes(sheet) || !globalThis.__omawebRemapOff()) return;
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sheet);
+      root.removeAttribute("data-omaweb-page");
+      failed();
+    }, 1500);
+  };
+  globalThis.__omawebRemapOff = offTheme;
   // Stylesheets that arrive after this (late links, app shells) get another look.
-  if (document.readyState !== "complete" && !globalThis.__omawebRemapLoad) {
-    globalThis.__omawebRemapLoad = true;
-    addEventListener("load", () => {
-      globalThis.__omawebRemapLoad = false;
-      // Gave up on a second look: the worker hands the page to the reader.
-      if (remapPage(roles, min) <= 0) chrome.runtime.sendMessage({omaweb: "remap-failed"}).catch(() => {});
-    }, {once: true});
+  if (document.readyState !== "complete") {
+    if (!globalThis.__omawebRemapLoad) {
+      globalThis.__omawebRemapLoad = true;
+      addEventListener("load", () => {
+        globalThis.__omawebRemapLoad = false;
+        if (remapPage(roles, min, extra) <= 0) failed();
+      }, {once: true});
+    }
+  } else {
+    settle();
   }
   return out.length;
 }
@@ -378,11 +405,11 @@ function remapOff() {
   return true;
 }
 
-async function paintRemap(target, host, ready) {
+async function paintRemap(target, host, ready, extra) {
   // Too early in the page's life to read its variables: wait for the DOM.
   if (!ready) return remapHosts.get(host) ? "wait" : "";
   const [{result: n} = {}] = await chrome.scripting.executeScript(
-    {target, func: remapPage, args: [rolesCss, REMAP_MIN], injectImmediately: true});
+    {target, func: remapPage, args: [rolesCss, REMAP_MIN, extra || ""], injectImmediately: true});
   remapHosts.set(host, n > 0);
   if (remapHosts.size > 500) remapHosts.delete(remapHosts.keys().next().value);
   return n > 0 ? "on" : "";
@@ -425,7 +452,7 @@ async function paint(tabId, frameId, url, {fresh, loaded}) {
   let remap = "";
   if (answer.remap && host && remapHosts.get(host) !== false) {
     try {
-      remap = await paintRemap(target, host, loaded);
+      remap = await paintRemap(target, host, loaded, answer.remapCss);
     } catch (e) {
       remap = "";
     }

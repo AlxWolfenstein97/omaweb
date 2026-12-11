@@ -125,15 +125,20 @@ class Index:
         if any(reader.url_matches(url, pattern) for pattern in self.skip):
             return {"paint": False, "remap": False}
         remap = bool(self.engines["remap"] and self.roles_css)
+        # The remap paints in role colors like a style does, so the fixes
+        # written for styled pages (cookie banners and such) apply there too.
+        remap_css = "\n".join(f["css"] for f in self.fixes
+                               if f["engine"] in ("styles", "remap", "any")
+                               and fixes.matches(url, f["match"])) if remap else ""
         if not self.engines["reader"]:
-            return {"paint": False, "remap": remap}
+            return {"paint": False, "remap": remap, "remapCss": remap_css}
         fix = reader.fix_for(url)
         extra = [f["css"] for f in self.fixes
                  if f["engine"] in ("reader", "any") and fixes.matches(url, f["match"])]
         if extra:
             fix = dict(fix or {})
             fix["css"] = "\n".join([fix.get("css") or "", self.roles_css, *extra]).strip()
-        return {"paint": True, "remap": remap, "fix": fix}
+        return {"paint": True, "remap": remap, "remapCss": remap_css, "fix": fix}
 
     def css(self, rel: str) -> str:
         if rel not in self.files:

@@ -14,8 +14,8 @@ that repository before it's used (``problems``): nothing that loads a file,
 runs code or hides either behind an escape. A fix that fails is skipped.
 
 A fix's header says where it applies and on which engine's pages:
-``styles`` (on top of a Catppuccin style), ``reader`` (with Dark Reader's
-engine) or ``any``.
+``styles`` (on top of a Catppuccin style, and the remap), ``remap`` (the
+remap only), ``reader`` (with Dark Reader's engine) or ``any``.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ REPO = "AlxWolfenstein97/omaweb-fixes"
 TARBALL_URL = f"https://codeload.github.com/{REPO}/tar.gz/refs/heads/main"
 
 MAX_BYTES = 256 * 1024
-ENGINES = {"styles", "reader", "any"}
+ENGINES = {"styles", "remap", "reader", "any"}
 MATCH_TYPES = {"domain", "prefix", "url", "regexp"}
 FORBIDDEN = [
     (re.compile(r"url\s*\(", re.I), "url()"),

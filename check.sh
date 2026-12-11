@@ -325,6 +325,9 @@ check(host.css("fix:evil") == "", "fixes: a refused fix is never served")
 answer = host.reader_for("https://example.com/")
 check("var(--omaweb-accent)" in answer["fix"]["css"] and "--omaweb-base:" in answer["fix"]["css"],
       "fixes: a reader fix rides along with Dark Reader's fix")
+check(".Header" in host.reader_for("https://github.com/x")["remapCss"]
+      and "var(--omaweb-accent)" not in host.reader_for("https://example.com/")["remapCss"],
+      "fixes: a styles fix also rides with the remap; a reader fix doesn't")
 config.set_engine("fixes", False)
 host = Index(); host.load()
 check(not any(b.get("fix") for b in host.blocks), "engine: fixes off drops them")

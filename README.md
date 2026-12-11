@@ -232,8 +232,9 @@ longer story of the family.
    so a quiet week costs one small reply) into `~/.local/share/omaweb/fixes/`.
    A fix is CSS written against `--omaweb-*` role variables; the host serves
    it after every style with the theme's roles defined in front, and the
-   extension adds it only on pages a Catppuccin style paints. A fix for
-   reader pages rides along with Dark Reader's own fix for that site.
+   extension adds it on pages a Catppuccin style or the remap paints (the
+   remap's fixes ride in its own stylesheet). A fix for reader pages rides
+   along with Dark Reader's own fix for that site.
 
 6. **The remap,** in the extension. On a page no style covers, once the
    page's HTML is in, it reads the root's computed custom properties, keeps
@@ -244,9 +245,12 @@ longer story of the family.
    by hue, near-page colors as `color-mix` tints, transparency kept. The
    result is one constructed stylesheet of `--name: var(--omaweb-role)`
    declarations on the root, with the theme's roles (from the host) in front;
-   it reads and sets colors and nothing else. It runs again when the page
-   finishes loading and on every theme switch. Fewer than 15 color variables
-   and the page goes to the reader. The worker remembers which sites have
+   it reads and sets colors and nothing else. It runs again
+   when the page finishes loading and on every theme switch, and looks once
+   more 1.5 seconds after load: if most of the background under the grid
+   isn't a theme color by then, it takes itself back out. Fewer than 15
+   color variables, or a remap that didn't take, and the page goes to the
+   reader. The worker remembers which sites have
    variables, so a second visit skips the reader without waiting.
 
 The extension is packed and signed on your machine with a key that never
