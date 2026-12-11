@@ -22,8 +22,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Which engines paint. "styles": Catppuccin's userstyles. "reader": Dark
     # Reader's engine on pages no style covers; "auto" runs it unless the
     # Dark Reader extension is installed, so the two never fight. "fixes":
-    # OmaWeb's per-site fixes from the omaweb-fixes repository.
-    "engines": {"styles": True, "reader": "auto", "fixes": True},
+    # OmaWeb's per-site fixes from the omaweb-fixes repository. "remap": on
+    # pages no style covers that keep their colors in CSS variables, point
+    # each variable at a theme role instead of running Dark Reader; "auto"
+    # follows the reader's rule (off when the Dark Reader extension is in).
+    "engines": {"styles": True, "reader": "auto", "fixes": True, "remap": "auto"},
     "darkreader": {
         # Where the importable copy goes: Dark Reader's file picker hides
         # dot folders, so the default is Downloads. "" keeps only the copy in
@@ -72,12 +75,14 @@ def normalize(raw: Any) -> dict[str, Any]:
     fixes_on = util.truthy(eng.get("fixes", True))
     reader = eng.get("reader", "auto")
     reader = "auto" if reader in (None, "auto") else util.truthy(reader)
+    remap = eng.get("remap", "auto")
+    remap = "auto" if remap in (None, "auto") else util.truthy(remap)
 
     return {
         "version": 1,
         "theme": theme,
         "overrides": overrides,
-        "engines": {"styles": styles, "reader": reader, "fixes": fixes_on},
+        "engines": {"styles": styles, "reader": reader, "fixes": fixes_on, "remap": remap},
         "darkreader": {"unthemed": unthemed, "copyTo": copy_to},
     }
 
@@ -134,7 +139,7 @@ def set_unthemed(pattern: str, unthemed: bool) -> dict[str, Any]:
 
 
 def set_engine(name: str, value: bool | str) -> dict[str, Any]:
-    """Turn an engine on or off ("reader" also takes "auto")."""
+    """Turn an engine on or off ("reader" and "remap" also take "auto")."""
     cfg = load(create=True)
     cfg.setdefault("engines", {})[name] = value
     save(cfg)

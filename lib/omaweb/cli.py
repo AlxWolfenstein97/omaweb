@@ -513,7 +513,8 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
     return 0
 
 
-ENGINE_NAMES = {"styles": "Catppuccin styles", "reader": "Dark Reader engine", "fixes": "OmaWeb fixes"}
+ENGINE_NAMES = {"styles": "Catppuccin styles", "reader": "Dark Reader engine", "fixes": "OmaWeb fixes",
+                "remap": "variables remap"}
 
 
 def _engine_report(cfg: dict) -> dict:
@@ -522,6 +523,8 @@ def _engine_report(cfg: dict) -> dict:
         "styles": resolved["styles"],
         "reader": resolved["reader"],
         "fixes": resolved["fixes"],
+        "remap": resolved["remap"],
+        "remapSetting": resolved["remapSetting"],
         "fixesInstalled": [f["id"] for f in fixes.load()],
         "readerSetting": resolved["readerSetting"],
         "readerVersion": reader.version(),
@@ -538,9 +541,9 @@ def cmd_engine(args: argparse.Namespace) -> int:
         fixes.fetch(quiet=args.quiet)
         return 1 if result.get("error") and not reader.available() else 0
 
-    if args.action in ("styles", "reader", "fixes"):
+    if args.action in ("styles", "reader", "fixes", "remap"):
         value = args.state
-        if value == "auto" and args.action != "reader":
+        if value == "auto" and args.action not in ("reader", "remap"):
             print(f"omaweb: auto is for the reader; {args.action} take on or off", file=sys.stderr)
             return 2
         config.set_engine(args.action, value if value == "auto" else value == "on")
@@ -566,6 +569,11 @@ def cmd_engine(args: argparse.Namespace) -> int:
         state_text += (" (auto: the Dark Reader extension is installed, so it's left to that)"
                        if report["darkReaderExtension"] else " (auto)")
     version = f", Dark Reader {report['readerVersion']}" if report["readerVersion"] else ""
+    remap_text = "on" if report["remap"] else "off"
+    if report["remapSetting"] == "auto":
+        remap_text += (" (auto: the Dark Reader extension is installed, so it's left to that)"
+                       if report["darkReaderExtension"] else " (auto)")
+    print(f"remap:   {remap_text}  (pages with color variables get the theme's roles, not Dark Reader)")
     print(f"reader:  {state_text}  (every other page{version})")
     installed = report["fixesInstalled"]
     print(f"fixes:   {'on' if report['fixes'] else 'off'}  ({len(installed)} from omaweb-fixes"
@@ -1019,7 +1027,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p.set_defaults(func=cmd_darkreader)
 
-    p = sub.add_parser("engine", help="switch the two engines: Catppuccin styles and Dark Reader's")
+    p = sub.add_parser("engine", help="switch the engines: Catppuccin styles, the remap, Dark Reader's, fixes")
     en = p.add_subparsers(dest="action")
     p.set_defaults(func=cmd_engine, action="show", json=False, quiet=False)
     e = en.add_parser("show", help="which engines paint")
@@ -1028,6 +1036,9 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("state", choices=["on", "off"])
     e.add_argument("--quiet", action="store_true")
     e = en.add_parser("reader", help="Dark Reader's engine on, off or auto")
+    e.add_argument("state", choices=["on", "off", "auto"])
+    e.add_argument("--quiet", action="store_true")
+    e = en.add_parser("remap", help="the variables remap on, off or auto")
     e.add_argument("state", choices=["on", "off", "auto"])
     e.add_argument("--quiet", action="store_true")
     e = en.add_parser("fixes", help="OmaWeb's per-site fixes on or off")

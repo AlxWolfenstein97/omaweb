@@ -219,11 +219,12 @@ check(host.css("../../index.json") == "", "host refuses paths outside the build"
 
 check(config.normalize({"probe": {"urls": {}}, "extraSites": []})
       == {"version": 1, "theme": "auto", "overrides": {},
-          "engines": {"styles": True, "reader": "auto", "fixes": True},
+          "engines": {"styles": True, "reader": "auto", "fixes": True, "remap": "auto"},
           "darkreader": {"unthemed": [], "copyTo": config.DEFAULT_COPY_TO}},
       "config drops probe and extra sites")
 check(config.normalize({"engines": {"styles": "off", "reader": "on"}})["engines"]
-      == {"styles": False, "reader": True, "fixes": True}, "config: engine switches")
+      == {"styles": False, "reader": True, "fixes": True, "remap": "auto"}, "config: engine switches")
+check(config.normalize({"engines": {"remap": "off"}})["engines"]["remap"] is False, "config: remap switch")
 
 # Reader engine, offline: a stand-in darkreader.js and a tiny fixes list.
 from omaweb import reader
@@ -279,6 +280,15 @@ config.set_engine("styles", True)
 config.set_engine("reader", False)
 host = Index(); host.load()
 check(not host.reader_for("https://example.com/")["paint"], "engine: reader off paints nothing")
+check(host.reader_for("https://example.com/")["remap"], "remap: still allowed with the reader off")
+check(not host.reader_for("https://skipme.test/")["remap"], "remap: skips an unthemed site")
+check(host.message()["engines"]["remap"] and "--omaweb-base:" in host.message()["rolesCss"],
+      "remap: on by default, with the theme's role variables")
+config.set_engine("remap", False)
+host = Index(); host.load()
+check(not host.reader_for("https://example.com/")["remap"] and not host.message()["engines"]["remap"],
+      "engine: remap off")
+config.set_engine("remap", "auto")
 config.set_engine("reader", "auto")
 config.set_unthemed("skipme.test", False)
 

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.alxwolfenstein97.omaweb",
   "name": "OmaWeb",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "author": "AlxWolfenstein97",
   "license": "MIT",
   "description": "Catppuccin userstyles reshaped to the active Omarchy theme and painted live by a small policy-installed extension, with Dark Reader's engine in the same colors for every other site and self-updating fixes for broken ones.",

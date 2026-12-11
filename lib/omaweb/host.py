@@ -7,8 +7,8 @@ UTF-8 JSON) and does three things:
   - sends the style index: every enabled block's CSS file and URL rules,
     which engines are on, and the reader engine's theme colors
   - answers CSS requests for files in that index, nothing else
-  - answers reader requests: whether Dark Reader's engine may paint a URL
-    (not a site kept unthemed) and Dark Reader's fix for it
+  - answers reader requests: whether Dark Reader's engine, or the variables
+    remap, may paint a URL (not a site kept unthemed) and Dark Reader's fix
   - watches index.json and config.json and sends the new index after every
     rebuild or setting change (theme switch, enable/disable, engine
     switches), which makes the extension repaint open tabs
@@ -84,7 +84,8 @@ class Index:
         root = data.get("cssRoot")
         self.root = Path(root) if root else None
         self.gen = (f"{data.get('compileKey', '')}:{data.get('generatedAt', '')}"
-                    f":{self.engines['styles']}:{self.engines['reader']}:{self.mtime[1]}:{self.mtime[2]}")
+                    f":{self.engines['styles']}:{self.engines['reader']}:{self.engines['remap']}"
+                    f":{self.mtime[1]}:{self.mtime[2]}")
         blocks = []
         for style in data.get("styles") or []:
             if not style.get("enabled"):
@@ -109,23 +110,30 @@ class Index:
     def message(self) -> dict[str, Any]:
         return {
             "type": "index", "gen": self.gen, "blocks": self.blocks,
-            "engines": {"styles": self.engines["styles"], "reader": self.engines["reader"]},
+            "engines": {"styles": self.engines["styles"], "reader": self.engines["reader"],
+                        "remap": self.engines["remap"] and bool(self.roles_css)},
             "readerTheme": self.reader_theme,
+            # The remap writes var(--omaweb-<role>); these define them.
+            "rolesCss": self.roles_css,
         }
 
     def reader_for(self, url: str) -> dict[str, Any]:
-        """May the reader paint this URL, and with which Dark Reader fix."""
-        if not self.engines["reader"] or not url.startswith(("http:", "https:", "file:")):
-            return {"paint": False}
+        """May the reader (or the remap) paint this URL, and with which Dark
+        Reader fix. Sites kept unthemed get neither."""
+        if not url.startswith(("http:", "https:", "file:")):
+            return {"paint": False, "remap": False}
         if any(reader.url_matches(url, pattern) for pattern in self.skip):
-            return {"paint": False}
+            return {"paint": False, "remap": False}
+        remap = bool(self.engines["remap"] and self.roles_css)
+        if not self.engines["reader"]:
+            return {"paint": False, "remap": remap}
         fix = reader.fix_for(url)
         extra = [f["css"] for f in self.fixes
                  if f["engine"] in ("reader", "any") and fixes.matches(url, f["match"])]
         if extra:
             fix = dict(fix or {})
             fix["css"] = "\n".join([fix.get("css") or "", self.roles_css, *extra]).strip()
-        return {"paint": True, "fix": fix}
+        return {"paint": True, "remap": remap, "fix": fix}
 
     def css(self, rel: str) -> str:
         if rel not in self.files:

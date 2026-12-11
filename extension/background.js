@@ -11,15 +11,27 @@
 // userstyles above. "reader" is Dark Reader's dynamic engine, packed into this
 // extension as darkreader.js and given the theme's colors; the host says
 // which pages it may paint (not ones kept unthemed) and hands Dark Reader's
-// own fix for each site. A page gets one engine, never both.
+// own fix for each site. A page gets one engine, never two.
+//
+// Between them sits the remap. Many sites keep their whole palette in CSS
+// variables (Tailwind, Material, Primer, most design systems). On a page no
+// style covers, the remap reads every color variable on the root, sorts it
+// the Catppuccin way (grays by where they sit between the page and its text,
+// colors by hue, pale colors as tints of the page) and points it at a theme
+// role. A page with too few color variables gets Dark Reader instead.
 
 const HOST = "io.github.alxwolfenstein97.omaweb";
 
 let port = null;
 let gen = null;
 let blocks = null; // [{file, matches: [{type, value}]}] for enabled styles
-let engines = {styles: true, reader: false};
+let engines = {styles: true, reader: false, remap: false};
 let readerTheme = null;
+let rolesCss = "";
+// host -> true (the remap paints it) or false (too few variables: reader).
+// Known hosts skip the wait on their next page.
+const remapHosts = new Map();
+const REMAP_MIN = 15;
 const readerCache = new Map(); // url -> Promise<{paint, fix}>
 let waiting = [];
 const cssCache = new Map(); // file -> Promise<string>
@@ -49,8 +61,9 @@ function onHostMessage(msg) {
     const changed = gen !== null && msg.gen !== gen;
     gen = msg.gen;
     blocks = msg.blocks || [];
-    engines = msg.engines || {styles: true, reader: false};
+    engines = msg.engines || {styles: true, reader: false, remap: false};
     readerTheme = msg.readerTheme || null;
+    rolesCss = msg.rolesCss || "";
     cssCache.clear();
     readerCache.clear();
     waiting.splice(0).forEach((resolve) => resolve());
@@ -60,7 +73,7 @@ function onHostMessage(msg) {
     const req = requests.get(msg.id);
     if (!req) return;
     requests.delete(msg.id);
-    req.resolve({paint: !!msg.paint, fix: msg.fix || null});
+    req.resolve({paint: !!msg.paint, remap: !!msg.remap, fix: msg.fix || null});
   } else if (msg.type === "css") {
     const req = requests.get(msg.id);
     if (!req) return;
@@ -116,12 +129,12 @@ function matches(rule, url, host) {
 }
 
 function readerFor(url) {
-  if (!engines.reader || !readerTheme || !/^(https?|file):/.test(url)) {
-    return Promise.resolve({paint: false});
+  if (!(engines.reader && readerTheme) && !engines.remap || !/^(https?|file):/.test(url)) {
+    return Promise.resolve({paint: false, remap: false});
   }
   if (!readerCache.has(url)) {
     readerCache.set(url, new Promise((resolve) => {
-      if (!port) return resolve({paint: false});
+      if (!port) return resolve({paint: false, remap: false});
       const id = ++nextId;
       requests.set(id, {resolve, parts: []});
       port.postMessage({type: "reader", id, url});
@@ -203,6 +216,107 @@ function readerLoaded() {
   return !!globalThis.DarkReader;
 }
 
+// Runs in the page (isolated world). Reads the root's color variables as the
+// browser resolves them and points each at a theme role. Returns how many it
+// remapped; below `min` it paints nothing and the page goes to the reader.
+function remapPage(roles, min) {
+  const key = "__omawebRemap";
+  const old = globalThis[key];
+  const root = document.documentElement;
+  if (old) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== old);
+  root.removeAttribute("data-omaweb-page");
+  if (!roles) return 0;
+  const ctx = document.createElement("canvas").getContext("2d", {willReadFrequently: true});
+  const rgba = (c) => {
+    ctx.fillStyle = "#010203";
+    ctx.fillStyle = c;
+    if (ctx.fillStyle === "#010203" && !/^#010203$/i.test(c)) return null;
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    return {r, g, b, a: a / 255};
+  };
+  const lum = (c) => {
+    const x = c && rgba(c);
+    return !x || x.a < 0.5 ? null : (0.2126 * x.r + 0.7152 * x.g + 0.0722 * x.b) / 255;
+  };
+  // Is the page light or dark? The median background under a grid of points.
+  const votes = [];
+  for (let y = 60; y < innerHeight; y += 120) {
+    for (let x = 40; x < innerWidth; x += 160) {
+      for (let el = document.elementFromPoint(x, y); el; el = el.parentElement) {
+        if (/^(img|video|canvas|svg|picture|iframe)$/i.test(el.tagName)) break;
+        const l = lum(getComputedStyle(el).backgroundColor);
+        if (l != null) { votes.push(l); break; }
+      }
+    }
+  }
+  if (!votes.length) votes.push(lum(getComputedStyle(root).backgroundColor) ?? 1);
+  votes.sort((a, b) => a - b);
+  const light = votes[Math.floor(votes.length / 2)] >= 0.5;
+  const bgL = light ? 1 : 0.07, fgL = light ? 0.1 : 0.93;
+  const RAMP = [["crust", -0.06], ["mantle", -0.03], ["base", 0], ["surface0", 0.1], ["surface1", 0.17],
+    ["surface2", 0.25], ["overlay0", 0.35], ["overlay1", 0.45], ["overlay2", 0.55], ["subtext0", 0.68],
+    ["subtext1", 0.8], ["text", 1]];
+  const hue = (h) => h < 15 || h >= 345 ? "red" : h < 40 ? "peach" : h < 70 ? "yellow"
+    : h < 165 ? "green" : h < 195 ? "teal" : h < 320 ? "accent" : "pink";
+  const cs = getComputedStyle(root);
+  const out = [];
+  for (let i = 0; i < cs.length && out.length < 4000; i++) {
+    const name = cs[i];
+    if (!name.startsWith("--") || name.startsWith("--omaweb-") || name.startsWith("--darkreader")) continue;
+    const v = cs.getPropertyValue(name).trim();
+    if (!v || v.length > 80 || v.includes("var(") || v.includes(",") && !/^(rgb|hsl)a?\(/i.test(v)) continue;
+    if (!/^(#[0-9a-f]{3,8}|(rgb|hsl)a?\(|oklch\(|oklab\(|lab\(|lch\(|color\(|white$|black$)/i.test(v)) continue;
+    const c = rgba(v);
+    if (!c || c.a === 0) continue;
+    const r = c.r / 255, g = c.g / 255, b = c.b / 255;
+    const max = Math.max(r, g, b), mn = Math.min(r, g, b), l = (max + mn) / 2, d = max - mn;
+    const s = d ? (l > 0.5 ? d / (2 - max - mn) : d / (max + mn)) : 0;
+    const h = !d ? 0 : (max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
+    const t = (l - bgL) / (fgL - bgL);
+    let val;
+    if (s < 0.2 || l < 0.06 || l > 0.97) {
+      val = `var(--omaweb-${RAMP.reduce((a, x) => Math.abs(x[1] - t) < Math.abs(a[1] - t) ? x : a)[0]})`;
+    } else if (t < 0.3) {
+      val = `color-mix(in srgb, var(--omaweb-${hue(h)}) ${t < 0.12 ? 12 : 22}%, var(--omaweb-base))`;
+    } else {
+      val = `var(--omaweb-${hue(h)})`;
+    }
+    if (c.a < 0.999) val = `rgb(from ${val} r g b / ${Math.round(c.a * 1000) / 1000})`;
+    out.push(`${name}:${val} !important`);
+  }
+  if (out.length < min) return out.length ? -out.length : 0;
+  const sheet = globalThis[key] || (globalThis[key] = new CSSStyleSheet());
+  sheet.replaceSync(`${roles}\n:root, :root > body { ${out.join(";")} }`);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter((x) => x !== sheet), sheet];
+  root.setAttribute("data-omaweb-page", light ? "light" : "dark");
+  // Stylesheets that arrive after this (late links, app shells) get another look.
+  if (document.readyState !== "complete" && !globalThis.__omawebRemapLoad) {
+    globalThis.__omawebRemapLoad = true;
+    addEventListener("load", () => { globalThis.__omawebRemapLoad = false; remapPage(roles, min); }, {once: true});
+  }
+  return out.length;
+}
+
+// Serialized on its own into the page, so it can't call remapPage.
+function remapOff() {
+  const sheet = globalThis.__omawebRemap;
+  if (sheet) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
+  document.documentElement.removeAttribute("data-omaweb-page");
+  return true;
+}
+
+async function paintRemap(target, host, ready) {
+  // Too early in the page's life to read its variables: wait for the DOM.
+  if (!ready) return remapHosts.get(host) ? "wait" : "";
+  const [{result: n} = {}] = await chrome.scripting.executeScript(
+    {target, func: remapPage, args: [rolesCss, REMAP_MIN], injectImmediately: true});
+  remapHosts.set(host, n > 0);
+  if (remapHosts.size > 500) remapHosts.delete(remapHosts.keys().next().value);
+  return n > 0 ? "on" : "";
+}
+
 async function paintReader(target, wanted, before) {
   if (!wanted) {
     if (before && before.reader) {
@@ -222,20 +336,35 @@ async function paintReader(target, wanted, before) {
   return key;
 }
 
-async function paint(tabId, frameId, url, {fresh}) {
+async function paint(tabId, frameId, url, {fresh, loaded}) {
   const key = tabId + ":" + frameId;
   const before = fresh ? null : injected.get(key);
   const css = await cssForUrl(url);
-  const answer = css ? {paint: false} : await readerFor(url);
-  const wanted = answer.paint ? answer : null;
+  const answer = css ? {paint: false, remap: false} : await readerFor(url);
+  let host = "";
+  try { host = new URL(url).hostname.toLowerCase(); } catch (e) { /* not a web page */ }
+  const target = {tabId, frameIds: [frameId]};
+  // The remap first, where it may paint and the page has the variables.
+  let remap = "";
+  if (answer.remap && host && remapHosts.get(host) !== false) {
+    try {
+      remap = await paintRemap(target, host, loaded);
+    } catch (e) {
+      remap = "";
+    }
+  } else if (before && before.remap) {
+    await chrome.scripting.executeScript({target, func: remapOff, injectImmediately: true}).catch(() => {});
+  }
+  // On a page's first visit, hold the reader until the remap had its look.
+  const undecided = answer.remap && host && !loaded && !remapHosts.has(host);
+  const wanted = answer.paint && !remap && !undecided ? answer : null;
   const readerKey = wanted ? JSON.stringify([readerTheme, wanted.fix]) : "";
-  if (before && before.css === css && (before.reader || "") === readerKey) {
+  if (before && before.css === css && (before.reader || "") === readerKey && !remap && !before.remap) {
     before.url = url;
     return;
   }
   const imports = (css.match(IMPORT) || []).join("\n");
   const body = css.replace(IMPORT, "");
-  const target = {tabId, frameIds: [frameId]};
   let reader = "";
   try {
     if (css || (before && before.css)) {
@@ -251,20 +380,20 @@ async function paint(tabId, frameId, url, {fresh}) {
     injected.delete(key);
     return;
   }
-  if (css || reader) injected.set(key, {tabId, frameId, url, css, imports, reader});
+  if (css || reader || remap) injected.set(key, {tabId, frameId, url, css, imports, reader, remap});
   else injected.delete(key);
 }
 
 // A new document starts clean; paint it as early as the browser allows.
 chrome.webNavigation.onCommitted.addListener(({tabId, frameId, url}) => {
-  paint(tabId, frameId, url, {fresh: true});
+  paint(tabId, frameId, url, {fresh: true, loaded: false});
 });
 // Single-page apps change the URL without a new document.
 chrome.webNavigation.onDOMContentLoaded.addListener(({tabId, frameId, url}) => {
-  paint(tabId, frameId, url, {fresh: false});
+  paint(tabId, frameId, url, {fresh: false, loaded: true});
 });
 chrome.webNavigation.onHistoryStateUpdated.addListener(({tabId, frameId, url}) => {
-  paint(tabId, frameId, url, {fresh: false});
+  paint(tabId, frameId, url, {fresh: false, loaded: true});
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   for (const key of [...injected.keys()]) if (key.startsWith(tabId + ":")) injected.delete(key);
@@ -309,7 +438,7 @@ async function paintOpenTabs() {
     if (!tab.id || !tab.url) continue;
     const frames = await chrome.webNavigation.getAllFrames({tabId: tab.id}).catch(() => null);
     for (const frame of frames || [{frameId: 0, url: tab.url}]) {
-      paint(tab.id, frame.frameId, frame.url, {fresh: false});
+      paint(tab.id, frame.frameId, frame.url, {fresh: false, loaded: true});
     }
   }
 }
