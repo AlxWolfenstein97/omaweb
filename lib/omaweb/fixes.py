@@ -17,7 +17,9 @@ A fix's header says where it applies and on which engine's pages:
 ``styles`` (on top of a Catppuccin style, and the remap), ``remap`` (the
 remap only), ``reader`` (with Dark Reader's engine) or ``any``. A fix may
 also say ``@remap on`` (the remap paints its pages, where it measured better
-than the reader) or ``@remap off`` (never; the reader does).
+than the reader) or ``@remap off`` (never; the reader does), and
+``@styles off``: the Catppuccin styles stay off its pages, for a page a style
+claims but wasn't written for.
 """
 
 from __future__ import annotations
@@ -101,6 +103,8 @@ def problems(text: str) -> list[str]:
         found.append(f"bad @engine {info.get('engine')}")
     if info.get("remap", "on") not in ("on", "off"):
         found.append(f"bad @remap {info.get('remap')}")
+    if info.get("styles", "on") not in ("on", "off"):
+        found.append(f"bad @styles {info.get('styles')}")
     for pattern, label in FORBIDDEN:
         if pattern.search(text):
             found.append(f"uses {label}")
@@ -192,6 +196,7 @@ def load() -> list[dict[str, Any]]:
         out.append({"id": path.stem, "name": info.get("name") or path.stem,
                     "engine": info.get("engine", "styles"), "match": info["match"],
                     "remap": info.get("remap"),
+                    "styles": info.get("styles"),
                     "css": text})
     return out
 

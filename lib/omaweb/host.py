@@ -115,6 +115,9 @@ class Index:
             "readerTheme": self.reader_theme,
             # The remap writes var(--omaweb-<role>); these define them.
             "rolesCss": self.roles_css,
+            # Pages a fix keeps the Catppuccin styles off (@styles off): a
+            # style that claims a page it wasn't written for.
+            "styleSkip": [f["match"] for f in self.fixes if f.get("styles") == "off"],
         }
 
     def reader_for(self, url: str) -> dict[str, Any]:

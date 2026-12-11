@@ -28,6 +28,7 @@ let blocks = null; // [{file, matches: [{type, value}]}] for enabled styles
 let engines = {styles: true, reader: false, remap: false};
 let readerTheme = null;
 let rolesCss = "";
+let styleSkip = []; // [[{type, value}]]: pages a fix keeps the styles off
 // host -> true (the remap paints it) or false (too few variables: reader).
 // Known hosts skip the wait on their next page.
 const remapHosts = new Map();
@@ -69,6 +70,7 @@ function onHostMessage(msg) {
     engines = msg.engines || {styles: true, reader: false, remap: false};
     readerTheme = msg.readerTheme || null;
     rolesCss = msg.rolesCss || "";
+    styleSkip = Array.isArray(msg.styleSkip) ? msg.styleSkip : [];
     cssCache.clear();
     readerCache.clear();
     waiting.splice(0).forEach((resolve) => resolve());
@@ -161,6 +163,7 @@ async function cssForUrl(url) {
     return "";
   }
   if (styleMisses.has(pageKey(url))) return "";
+  if (styleSkip.some((rules) => rules.some((rule) => matches(rule, url, host)))) return "";
   const hit = blocks.filter((block) => block.matches.some((rule) => matches(rule, url, host)));
   // OmaWeb fixes for styled pages only count where a Catppuccin style paints.
   if (!hit.some((block) => !block.fix)) return "";

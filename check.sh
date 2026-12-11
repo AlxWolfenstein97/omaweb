@@ -343,6 +343,11 @@ fixes.install({"github": good.replace("@engine styles", "@engine styles\n@remap 
 host = Index(); host.load()
 check(host.reader_for("https://github.com/")["remap"] and not host.reader_for("https://example.com/")["remap"],
       "fixes: on auto, @remap on picks the sites the remap paints")
+check(fixes.problems(good.replace("@engine styles", "@engine styles\n@styles maybe")), "fixes: refuses a bad @styles")
+fixes.install({"skip": reader_fix.replace("@engine reader", "@engine reader\n@styles off")})
+host = Index(); host.load()
+check(host.message()["styleSkip"] == [[{"type": "domain", "value": "example.com"}]],
+      "fixes: @styles off reaches the extension")
 config.set_engine("fixes", False)
 host = Index(); host.load()
 check(not any(b.get("fix") for b in host.blocks), "engine: fixes off drops them")
