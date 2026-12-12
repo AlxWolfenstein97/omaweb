@@ -336,6 +336,91 @@ PATCH_HELPER = r"""
 """
 
 
+# Logos drawn as small SVG background images (archlinux.org's) keep the site's
+# brand colors under Dark Reader, which only filters pictures as a whole. This
+# rewrites a small SVG's colored fills and strokes to the theme role for their
+# hue, as the accent patch does for colored text; grays, black and white keep
+# theirs, and Dark Reader's own handling (inverting dark pictures) still runs
+# for anything this leaves alone. Optional, like LIGHT_DARK.
+SVG_ANCHOR = """                    if (imageDetails) {
+                        const bgImageValue = getBgImageValue("""
+
+SVG_HOOK = """                    if (imageDetails && !imageDetails.isDark) {
+                        const __omawebSvgURL = __omawebSvgLogo(imageDetails, theme);
+                        if (__omawebSvgURL) {
+                            return `url("${(await tryConvertDataURLToBlobURL(__omawebSvgURL)) || __omawebSvgURL}")`;
+                        }
+                    }
+"""
+
+SVG_HELPER = r"""
+    function __omawebSvgText(dataURL) {
+        const comma = dataURL.indexOf(",");
+        if (comma < 0) return null;
+        const head = dataURL.slice(0, comma);
+        let body = dataURL.slice(comma + 1);
+        try {
+            if (head.endsWith(";base64")) {
+                body = new TextDecoder().decode(Uint8Array.from(atob(decodeURIComponent(body)), (ch) => ch.charCodeAt(0)));
+            } else {
+                body = decodeURIComponent(body);
+            }
+        } catch (e) {
+            return null;
+        }
+        return body;
+    }
+    function __omawebSvgLogo(details, theme) {
+        const roles = theme && theme.omawebRoles;
+        const src = details && details.dataURL;
+        if (!roles || details.isLarge || !src || !src.startsWith("data:image/svg+xml")) return null;
+        const text = __omawebSvgText(src);
+        if (!text || text.length > 200000) return null;
+        let changed = false;
+        const out = text.replace(
+            /((?:fill|stroke|stop-color|flood-color|lighting-color)\s*[:=]\s*["']?\s*)(#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\))/g,
+            (whole, lead, value) => {
+                let hex = value;
+                if (/^#[0-9a-f]{3,4}$/i.test(hex)) hex = "#" + [...hex.slice(1, 4)].map((ch) => ch + ch).join("");
+                const c = __omawebParse(hex);
+                const hsl = __omawebHSL(c.r, c.g, c.b);
+                if (hsl.s < 0.24 || hsl.l < 0.12 || hsl.l > 0.95) return whole;
+                const role = roles[__omawebRole(hsl.h)];
+                if (!role) return whole;
+                changed = true;
+                return lead + role;
+            });
+        if (!changed) return null;
+        return "data:image/svg+xml;base64," + btoa(String.fromCharCode(...new TextEncoder().encode(out)));
+    }
+"""
+
+
+# Dark Reader rewrites a variable that holds a picture into a twin
+# (--darkreader-bgimg--name) and points the rules it can read at the twin. A
+# rule it can't read keeps the original: Chrome reports a nested rule's
+# `background: ... var(--x) ...` shorthand with empty values (archlinux.org's
+# logo), so that picture never changed. A variable holding url() is only ever
+# a picture, so the original name takes the rewritten value too, and every
+# rule using it follows. Optional, like LIGHT_DARK.
+URL_VAR_ANCHOR = """                        declarations.push({
+                            property,
+                            value: modifiedValue
+                        });
+                    }
+                    return declarations;"""
+
+URL_VAR_HOOK = """                        declarations.push({
+                            property,
+                            value: modifiedValue
+                        });
+                        if (/url\\(/i.test(sourceValue)) {
+                            declarations.push({property: varName, value: modifiedValue});
+                        }
+                    }
+                    return declarations;"""
+
+
 # Dark Reader reads light-dark(a, b) only when a and b are color names or
 # functions, so light-dark(#fff, #131314) (how Google's Material 3 apps write
 # their palette) isn't a color to it: those variables keep the site's own dark
@@ -365,7 +450,13 @@ def patch_script(text: str) -> tuple[str, bool]:
             f"        return __omawebSnap(\"{kind}\", rgb, theme, {inner}(rgb, theme));\n"
             f"    }}\n    function {inner}(rgb, theme) {{"))
     marker = PATCH_TARGETS["text"].replace("_modifyForegroundColor", "__omaweb_modifyForegroundColor")
-    text = text.replace(marker, PATCH_HELPER + "    " + marker, 1)
+    helpers = PATCH_HELPER
+    if text.count(URL_VAR_ANCHOR) == 1:
+        text = text.replace(URL_VAR_ANCHOR, URL_VAR_HOOK, 1)
+    if text.count(SVG_ANCHOR) == 1:
+        text = text.replace(SVG_ANCHOR, SVG_HOOK + SVG_ANCHOR, 1)
+        helpers += SVG_HELPER
+    text = text.replace(marker, helpers + "    " + marker, 1)
     return text, True
 
 
