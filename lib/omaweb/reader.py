@@ -316,8 +316,19 @@ PATCH_HELPER = r"""
                 const d = Math.abs(__omawebLum(c) - want);
                 if (d < gap) { gap = d; best = c; }
             }
+            if (best && gap <= 48) return __omawebHex(best, out.a);
+            // A light theme: Dark Reader leaves a site's dark panels (an
+            // unthemed navbar, a footer) on an off-palette mid gray, and their
+            // light text light. Catppuccin's light recipe puts such panels on
+            // mantle and their text on text (its Arch Wiki style does exactly
+            // this for Arch's navbar), so they go there.
+            if (theme.mode === 0 && (kind === "background" || kind === "text")) {
+                const steps = (__omawebGrays[kind] || []).map((n) => roles[n] && __omawebLum(__omawebParse(roles[n]))).filter((v) => v != null);
+                if (kind === "background" && want < Math.min(...steps)) return __omawebHex(__omawebParse(roles.mantle), out.a);
+                if (kind === "text" && want > Math.max(...steps)) return __omawebHex(__omawebParse(roles.text), out.a);
+            }
             // Far from every step (a light panel on a dark theme): leave it.
-            return best && gap <= 48 ? __omawebHex(best, out.a) : color;
+            return color;
         }
         const role = __omawebParse(roles[__omawebRole(src.h)] || "");
         const out = __omawebParse(color);
@@ -376,7 +387,11 @@ SVG_HELPER = r"""
         if (!roles || details.isLarge || !src || !src.startsWith("data:image/svg+xml")) return null;
         const text = __omawebSvgText(src);
         if (!text || text.length > 200000) return null;
-        let changed = false;
+        // Colored parts take their hue's role. When there are any (a logo,
+        // not a one-color icon Dark Reader handles), its grays follow
+        // Catppuccin's logo recipe too (Arch Wiki style): black or white, the
+        // logo's lettering, on text; the grays between on subtext1.
+        let colored = false;
         const out = text.replace(
             /((?:fill|stroke|stop-color|flood-color|lighting-color)\s*[:=]\s*["']?\s*)(#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\))/g,
             (whole, lead, value) => {
@@ -384,13 +399,16 @@ SVG_HELPER = r"""
                 if (/^#[0-9a-f]{3,4}$/i.test(hex)) hex = "#" + [...hex.slice(1, 4)].map((ch) => ch + ch).join("");
                 const c = __omawebParse(hex);
                 const hsl = __omawebHSL(c.r, c.g, c.b);
-                if (hsl.s < 0.24 || hsl.l < 0.12 || hsl.l > 0.95) return whole;
+                if (hsl.s < 0.24 || hsl.l < 0.12 || hsl.l > 0.95) {
+                    const gray = hsl.l <= 0.15 || hsl.l >= 0.85 ? roles.text : roles.subtext1;
+                    return gray ? lead + gray : whole;
+                }
                 const role = roles[__omawebRole(hsl.h)];
                 if (!role) return whole;
-                changed = true;
+                colored = true;
                 return lead + role;
             });
-        if (!changed) return null;
+        if (!colored) return null;
         return "data:image/svg+xml;base64," + btoa(String.fromCharCode(...new TextEncoder().encode(out)));
     }
 """
