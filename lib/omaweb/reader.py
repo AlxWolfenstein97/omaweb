@@ -306,7 +306,12 @@ PATCH_HELPER = r"""
         const roles = theme && theme.omawebRoles;
         if (!roles || typeof color !== "string") return color;
         const src = __omawebHSL(rgb.r, rgb.g, rgb.b);
-        if (src.s < 0.24 || src.l < 0.12 || src.l > 0.95) {
+        // A gray, or a tint too faint to be a color: HSL saturation runs high on
+        // pale creams and beiges (#f3efe8 is 30% saturated with 4% of actual
+        // color), which then took a hue's role and came out brown. Chroma, the
+        // color actually there, decides.
+        const chroma = src.s * (1 - Math.abs(2 * src.l - 1));
+        if (src.s < 0.24 || chroma < 0.12 || src.l < 0.12 || src.l > 0.95) {
             // A gray: the theme's gray step closest to Dark Reader's result.
             const out = __omawebParse(color), want = __omawebLum(out);
             let best = null, gap = Infinity;
@@ -399,7 +404,7 @@ SVG_HELPER = r"""
                 if (/^#[0-9a-f]{3,4}$/i.test(hex)) hex = "#" + [...hex.slice(1, 4)].map((ch) => ch + ch).join("");
                 const c = __omawebParse(hex);
                 const hsl = __omawebHSL(c.r, c.g, c.b);
-                if (hsl.s < 0.24 || hsl.l < 0.12 || hsl.l > 0.95) {
+                if (hsl.s < 0.24 || hsl.s * (1 - Math.abs(2 * hsl.l - 1)) < 0.12 || hsl.l < 0.12 || hsl.l > 0.95) {
                     const gray = hsl.l <= 0.15 || hsl.l >= 0.85 ? roles.text : roles.subtext1;
                     return gray ? lead + gray : whole;
                 }
