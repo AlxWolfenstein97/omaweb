@@ -212,6 +212,36 @@ def cmd_reset(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_address(args: argparse.Namespace) -> int:
+    """A style's extra addresses: list them, or add or remove one."""
+    if args.action == "list":
+        cfg = config.load()
+        table = cfg.get("addresses") or {}
+        if args.json:
+            _print_json(table)
+        elif not table:
+            print("omaweb: no extra addresses; add one with: omaweb address add STYLE ADDRESS")
+        else:
+            for style_id, addresses in sorted(table.items()):
+                print(f"{style_id}: {' '.join(addresses)}")
+        return 0
+    if not args.style or not args.address:
+        print("omaweb: give a style and an address, e.g. omaweb address add openmediavault nas.lan",
+              file=sys.stderr)
+        return 2
+    known = set(_all_style_ids())
+    if known and args.style not in known:
+        print(f"omaweb: no style called {args.style}; see: omaweb list", file=sys.stderr)
+        return 2
+    config.set_address(args.style, args.address, args.action == "add")
+    build.apply(quiet=True, no_fetch=True)
+    rule = config.address_rule(args.address)
+    where = args.address if rule["type"] == "prefix" else f"{rule['value']} (and its subdomains, any port)"
+    verb = "now also paints" if args.action == "add" else "no longer paints"
+    print(f"omaweb: {args.style} {verb} {where}; reload open pages")
+    return 0
+
+
 def cmd_match(args: argparse.Namespace) -> int:
     index = _index_or_build()
     ids = build.match_url(index, args.url, enabled_only=not args.all)
@@ -989,6 +1019,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--path", default=None,
                    help="also write to FILE (default ~/Downloads/omaweb-darkreader.json)")
     p.set_defaults(func=cmd_reset)
+
+    p = sub.add_parser("address", help="point a style at your own address too (a NAS, a local app)")
+    p.add_argument("action", choices=["add", "remove", "list"])
+    p.add_argument("style", nargs="?")
+    p.add_argument("address", nargs="?",
+                   help="a host (nas.lan, 192.168.1.5: any port) or an http(s):// address")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_address)
 
     p = sub.add_parser("match", help="which styles match a URL")
     p.add_argument("url")

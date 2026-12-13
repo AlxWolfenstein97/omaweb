@@ -182,6 +182,10 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
         entry = dict(item)
         entry["enabled"] = config.is_enabled(cfg, item["id"])
         entry["blocks"] = list(entry.get("blocks") or [])
+        # The user's own addresses for the style join every block's rules.
+        extra = [config.address_rule(a) for a in config.addresses_for(cfg, item["id"])]
+        if extra:
+            entry["blocks"] = [dict(b, matches=list(b.get("matches") or []) + extra) for b in entry["blocks"]]
         index_styles.append(entry)
     index_styles.sort(key=lambda item: item["id"])
 

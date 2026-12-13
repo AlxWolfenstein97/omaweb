@@ -53,6 +53,15 @@ your theme.
   Using your desktop's own theme follows the desktop again too.
 - **Pause everything** with `omaweb disable --all`, and bring it back with
   `omaweb enable --all`.
+- **Your own server.** Some styles are for apps you host yourself
+  (OpenMediaVault, Syncthing) and only know a placeholder or default
+  address. Point one at yours:
+
+  ```bash
+  omaweb address add openmediavault nas.lan                # that host, any port
+  omaweb address add syncthing http://192.168.1.5:8384/    # just that address
+  omaweb address list                                      # remove works the same
+  ```
 
 Every style is on from the start, including sites behind a login, like
 Gmail and ChatGPT.

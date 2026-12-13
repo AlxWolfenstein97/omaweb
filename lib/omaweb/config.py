@@ -19,6 +19,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Omarchy theme name, used only for OmaWeb (Chroma-style mixing).
     "theme": "auto",
     "overrides": {},
+    # More addresses for a Catppuccin style, for what runs on the user's own
+    # machines: a style whose rule names a placeholder (openmediavault on
+    # openmediavault.example.com) or a default port, on the NAS at nas.lan.
+    # A host (nas.lan, 192.168.1.5) is that host and its subdomains on any
+    # port, as a style's own domain rule; an http(s):// address is a prefix.
+    "addresses": {},
     # Which engines paint. "styles": Catppuccin's userstyles. "reader": Dark
     # Reader's engine on pages no style covers; "auto" runs it unless the
     # Dark Reader extension is installed, so the two never fight. "fixes":
@@ -59,6 +65,17 @@ def normalize(raw: Any) -> dict[str, Any]:
         if isinstance(key, str) and key:
             overrides[key] = util.truthy(value)
 
+    addresses: dict[str, list[str]] = {}
+    for key, values in (raw.get("addresses") or {}).items() if isinstance(raw.get("addresses"), dict) else []:
+        if isinstance(key, str) and key and isinstance(values, list):
+            kept = []
+            for v in values:
+                v = v.strip() if isinstance(v, str) else ""
+                if v and v not in kept:
+                    kept.append(v)
+            if kept:
+                addresses[key] = kept
+
     dr = raw.get("darkreader")
     unthemed_raw = dr.get("unthemed") if isinstance(dr, dict) else None
     unthemed: list[str] = []
@@ -83,6 +100,7 @@ def normalize(raw: Any) -> dict[str, Any]:
         "version": 1,
         "theme": theme,
         "overrides": overrides,
+        "addresses": addresses,
         "engines": {"styles": styles, "reader": reader, "fixes": fixes_on, "remap": remap},
         "darkreader": {"unthemed": unthemed, "copyTo": copy_to},
     }
@@ -143,5 +161,33 @@ def set_engine(name: str, value: bool | str) -> dict[str, Any]:
     """Turn an engine on or off ("reader" and "remap" also take "auto")."""
     cfg = load(create=True)
     cfg.setdefault("engines", {})[name] = value
+    save(cfg)
+    return cfg
+
+
+def address_rule(address: str) -> dict[str, str]:
+    """A user's address as a style match rule: an http(s):// address is a
+    prefix, anything else a host (domain rule: subdomains too, any port)."""
+    address = address.strip()
+    if address.startswith(("http://", "https://")):
+        return {"type": "prefix", "value": address}
+    return {"type": "domain", "value": address.split("/")[0].split(":")[0].lower()}
+
+
+def addresses_for(cfg: dict[str, Any], style_id: str) -> list[str]:
+    return list((cfg.get("addresses") or {}).get(style_id) or [])
+
+
+def set_address(style_id: str, address: str, add: bool) -> dict[str, Any]:
+    """Add or remove one of a style's extra addresses."""
+    cfg = load(create=True)
+    table = cfg.setdefault("addresses", {})
+    kept = [a for a in table.get(style_id) or [] if a != address]
+    if add:
+        kept.append(address)
+    if kept:
+        table[style_id] = kept
+    else:
+        table.pop(style_id, None)
     save(cfg)
     return cfg
