@@ -345,6 +345,23 @@ PATCH_HELPER = r"""
             const have = __omawebHSL(out.r, out.g, out.b);
             [r, g, b] = __omawebRGB(want.h, Math.min(have.s, want.s), have.l);
         }
+        // A dark theme: Dark Reader darkens a site's colored surfaces (a purple
+        // hero, a blue band) but keeps their saturation, and the role's hue at
+        // that lightness is a deep navy or plum no Catppuccin surface has. Its
+        // tinted surfaces are the role mixed into a gray step (the remap engine
+        // does the same), so a dark one lands there: the gray step nearest in
+        // lightness, with as much of the role as the lightness asks.
+        if (kind === "background" && theme.mode === 1) {
+            const lo = __omawebLum(out);
+            const steps = ["crust", "mantle", "base"].map((n) => roles[n] && __omawebParse(roles[n])).filter(Boolean);
+            const top = roles.surface0 && __omawebLum(__omawebParse(roles.surface0));
+            if (steps.length && top != null && lo < top) {
+                const anchor = steps.reduce((x, y) => Math.abs(__omawebLum(y) - lo) < Math.abs(__omawebLum(x) - lo) ? y : x);
+                const la = __omawebLum(anchor), lr = __omawebLum(role);
+                const t = lr > la ? Math.max(0, Math.min(1, (lo - la) / (lr - la))) : 0;
+                [r, g, b] = ["r", "g", "b"].map((k) => Math.round(anchor[k] + (role[k] - anchor[k]) * t));
+            }
+        }
         const a = out.a;
         if (a === 1) return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
         return `rgba(${r}, ${g}, ${b}, ${a})`;
