@@ -216,11 +216,79 @@ function readerOn(theme, fix) {
     }));
   }
   DR.enable(theme, fix || undefined);
+  // Big colored bands, on a dark theme. Dark Reader darkens a site's brand
+  // surfaces (gov.uk's blue band, PayPal's hero, TechCrunch's green) but
+  // keeps their hue at full strength, and the accent patch can't tell a
+  // band from a button: it only sees colors. Here the size is known. A box
+  // at least half the window wide and 120px tall whose background is still
+  // a strong color gets Catppuccin's tinted surface for that hue: the role
+  // mixed into base, as its styles do for large surfaces. Buttons and badges
+  // are smaller and keep their color. Light themes are left alone: a band's
+  // white text would vanish on a light tint.
+  const old = globalThis.__omawebBands;
+  if (old) {
+    old.observer.disconnect();
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== old.sheet);
+    for (const el of document.querySelectorAll("[data-omaweb-band]")) { el.removeAttribute("data-omaweb-band"); el.removeAttribute("data-omaweb-band-flat"); }
+    globalThis.__omawebBands = null;
+  }
+  const roles = theme && theme.omawebRoles;
+  if (theme && theme.mode === 1 && roles && roles.base) {
+    const parse = (c) => {
+      const m = /^#?([0-9a-f]{6})/i.exec(c || "");
+      if (!m) return null;
+      const n = parseInt(m[1], 16);
+      return [n >> 16, (n >> 8) & 255, n & 255];
+    };
+    const roleFor = (h) => h < 15 || h >= 345 ? "red" : h < 40 ? "peach" : h < 70 ? "yellow"
+      : h < 165 ? "green" : h < 195 ? "teal" : h < 320 ? "mauve" : "pink";
+    const base = parse(roles.base);
+    const sheet = new CSSStyleSheet();
+    const rules = new Set();
+    const scan = () => {
+      if (!document.body || !DR.isEnabled()) return;
+      if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      const wide = innerWidth * 0.5;
+      for (const el of document.body.getElementsByTagName("*")) {
+        if (el.offsetWidth < wide || el.offsetHeight < 120 || el.hasAttribute("data-omaweb-band")) continue;
+        const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(getComputedStyle(el).backgroundColor);
+        if (!m || (m[4] !== undefined && +m[4] < 0.5)) continue;
+        const [r, g, b] = [+m[1] / 255, +m[2] / 255, +m[3] / 255];
+        const max = Math.max(r, g, b), min = Math.min(r, g, b), chroma = max - min;
+        if (chroma < 0.2) continue;
+        const h = (max === r ? ((g - b) / chroma + 6) % 6 : max === g ? (b - r) / chroma + 2 : (r - g) / chroma + 4) * 60;
+        const role = parse(roles[roleFor(h)]);
+        if (!role) continue;
+        const hex = base.map((v, i) => Math.round(v + (role[i] - v) * 0.15).toString(16).padStart(2, "0")).join("");
+        el.setAttribute("data-omaweb-band", hex);
+        // A gradient goes with the color; a picture stays.
+        const image = getComputedStyle(el).backgroundImage;
+        if (image !== "none" && !/url\(/.test(image)) el.setAttribute("data-omaweb-band-flat", "");
+        if (!rules.has(hex)) {
+          rules.add(hex);
+          sheet.replaceSync([...rules].map((x) => `[data-omaweb-band="${x}"]{background-color:#${x}!important}`)
+            .concat("[data-omaweb-band-flat]{background-image:none!important}").join("\n"));
+        }
+      }
+    };
+    let timer = 0;
+    const observer = new MutationObserver(() => { if (!timer) timer = setTimeout(() => { timer = 0; scan(); }, 2000); });
+    observer.observe(document.documentElement, {childList: true, subtree: true});
+    globalThis.__omawebBands = {observer, sheet};
+    setTimeout(scan, 1500);
+  }
   return true;
 }
 
 function readerOff() {
   if (globalThis.DarkReader && globalThis.DarkReader.isEnabled()) globalThis.DarkReader.disable();
+  const bands = globalThis.__omawebBands;
+  if (bands) {
+    bands.observer.disconnect();
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== bands.sheet);
+    for (const el of document.querySelectorAll("[data-omaweb-band]")) { el.removeAttribute("data-omaweb-band"); el.removeAttribute("data-omaweb-band-flat"); }
+    globalThis.__omawebBands = null;
+  }
   return true;
 }
 
