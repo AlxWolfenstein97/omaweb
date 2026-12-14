@@ -184,13 +184,17 @@ const IMPORT = /@import\s[^;]*;/g;
 function adopt(css) {
   const key = "__omawebSheet";
   let sheet = globalThis[key];
+  // data-omaweb-styles says a Catppuccin style is on: pages adopt sheets of
+  // their own (msn.com, bing.com), so a sheet count can't tell.
   if (!css) {
     if (sheet) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
+    document.documentElement.removeAttribute("data-omaweb-styles");
     return true;
   }
   if (!sheet) sheet = globalThis[key] = new CSSStyleSheet();
   sheet.replaceSync(css);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter((s) => s !== sheet), sheet];
+  document.documentElement.setAttribute("data-omaweb-styles", "");
   return true;
 }
 
