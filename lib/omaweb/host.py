@@ -142,6 +142,10 @@ class Index:
             return {"paint": False, "remap": False}
         if any(reader.url_matches(url, pattern) for pattern in self.skip):
             return {"paint": False, "remap": False}
+        # A fix that keeps the reader off (@reader off) keeps the site as
+        # the user's unthemed list does: a site with its own themes.
+        if any(f.get("reader") == "off" and fixes.matches(url, f["match"]) for f in self.fixes):
+            return {"paint": False, "remap": False}
         mode = self.engines["remap"]
         said = {f["remap"] for f in self.fixes if f["remap"] and fixes.matches(url, f["match"])}
         remap = bool(self.roles_css) and "off" not in said and (

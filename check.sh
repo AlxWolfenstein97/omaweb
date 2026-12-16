@@ -443,6 +443,11 @@ fixes.install({"github": good, "example": reader_fix.replace("@engine reader", "
 host = Index(); host.load()
 check(not host.reader_for("https://example.com/")["remap"] and host.reader_for("https://github.com/")["remap"],
       "fixes: @remap off hands a site to the reader")
+fixes.install({"github": good, "example": reader_fix.replace("@engine reader", "@engine any\n@reader off\n@styles off")})
+host = Index(); host.load()
+check(not host.reader_for("https://example.com/")["paint"] and not host.reader_for("https://example.com/")["remap"]
+      and host.reader_for("https://github.com/")["remap"],
+      "fixes: @reader off keeps the reader and the remap off its site, and only there")
 config.set_engine("remap", "auto")
 fixes.install({"github": good.replace("@engine styles", "@engine styles\n@remap on")})
 host = Index(); host.load()
@@ -453,7 +458,7 @@ fixes.install({"skip": reader_fix.replace("@engine reader", "@engine reader\n@st
 host = Index(); host.load()
 check(host.message()["styleSkip"] == [[{"type": "domain", "value": "example.com"}]],
       "fixes: @styles off reaches the extension")
-check(fixes.problems(reader_fix.replace("@engine reader", "@engine reader\n@reader off")), "fixes: refuses a bad @reader")
+check(fixes.problems(reader_fix.replace("@engine reader", "@engine reader\n@reader maybe")), "fixes: refuses a bad @reader")
 fixes.install({"hand": reader_fix.replace("@engine reader", "@engine reader\n@reader on")})
 host = Index(); host.load()
 check(host.engines["reader"] and host.message()["styleSkip"] == [[{"type": "domain", "value": "example.com"}]],

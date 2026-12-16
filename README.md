@@ -272,7 +272,10 @@ longer story of the family.
    written for, so the reader paints it. `@reader on` (1.6.1) hands its
    pages to the reader while the reader is on, for a site whose style paints
    only part of it (Gmail's leaves an opened mail white); with the reader off,
-   the style stays. `@canvas on` (1.7.0) recolors what a page draws on 2D canvases as
+   the style stays. `@reader off` (1.7.13) keeps the reader and the remap off its
+   pages, as a site you keep unthemed does: for a site that ships its own
+   themes and draws them as meant (omarchy.org's picker has every Omarchy
+   theme). `@canvas on` (1.7.0) recolors what a page draws on 2D canvases as
    it draws it (Google Docs' pages): the canvas's paper on base, whether the
    page draws it light or dark (1.7.11), grays from there to text, colors to
    their role.

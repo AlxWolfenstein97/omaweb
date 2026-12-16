@@ -21,11 +21,14 @@ than the reader) or ``@remap off`` (never; the reader does), and
 ``@styles off``: the Catppuccin styles stay off its pages, for a page a style
 claims but wasn't written for. ``@reader on`` hands its pages to the reader
 while the reader is on, for a site whose style paints only part of it; with
-the reader off the style stays. ``@canvas on`` (reader fixes) recolors what
+the reader off the style stays. ``@reader off`` keeps the reader and the remap
+off its pages, as a site the user keeps unthemed: a site that ships its own
+themes and draws them as meant (omarchy.org, whose picker has every Omarchy
+theme), where repainting it only washes them out. ``@canvas on`` (reader fixes) recolors what
 the page draws on 2D canvases as it draws it, for an editor that paints its
 page that way (Google Docs): grays by lightness between the theme's base and
 text, measured from each canvas's paper (what it fills its whole area with,
-light or dark, so omarchy.org's hero follows its own theme picker), colors by
+light or dark), colors by
 hue to their role, pictures as they are; Dark Reader's own inversion of those
 canvases is dropped there.
 """
@@ -113,7 +116,7 @@ def problems(text: str) -> list[str]:
         found.append(f"bad @remap {info.get('remap')}")
     if info.get("styles", "on") not in ("on", "off"):
         found.append(f"bad @styles {info.get('styles')}")
-    if info.get("reader", "on") != "on":
+    if info.get("reader", "on") not in ("on", "off"):
         found.append(f"bad @reader {info.get('reader')}")
     if info.get("canvas", "on") != "on":
         found.append(f"bad @canvas {info.get('canvas')}")

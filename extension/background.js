@@ -666,8 +666,8 @@ function canvasHook(roles) {
   let cache = new Map();
   // Each canvas's paper: what it fills (nearly) its whole area with. The
   // paper is base and grays run from it to text: on light paper (Google
-  // Docs' pages) black ink is text, on dark paper (omarchy.org's hero on a
-  // dark site theme) white is, so a canvas the page draws dark keeps its
+  // Docs' pages) black ink is text, on dark paper (a hero drawn in a
+  // site's dark theme) white is, so a canvas the page draws dark keeps its
   // shading under a dark theme and one drawn light is turned over. Until a
   // canvas fills itself it counts as white paper. A page that repaints its
   // background on a theme switch moves the paper with it.
@@ -733,7 +733,7 @@ function canvasHook(roles) {
       configurable: true, enumerable: own[name].enumerable,
       // Reading a color back gives what the page set, not what it was
       // drawn in: pages that parse colors by setting and reading them on a
-      // canvas (omarchy.org's hero) would otherwise convert them twice.
+      // canvas would otherwise convert them twice.
       // After a restore() the drawn value no longer matches and reads as is.
       get() {
         const now = own[name].get.call(this);
