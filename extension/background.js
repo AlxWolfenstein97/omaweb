@@ -81,7 +81,8 @@ function onHostMessage(msg) {
     if (!req) return;
     requests.delete(msg.id);
     req.resolve({paint: !!msg.paint, remap: !!msg.remap,
-    remapCss: typeof msg.remapCss === "string" ? msg.remapCss : "", fix: msg.fix || null,
+    remapCss: typeof msg.remapCss === "string" ? msg.remapCss : "", remapForced: !!msg.remapForced,
+    fix: msg.fix || null,
     canvas: !!msg.canvas});
   } else if (msg.type === "css") {
     const req = requests.get(msg.id);
@@ -535,11 +536,11 @@ function remapOff() {
   return true;
 }
 
-async function paintRemap(target, host, ready, extra) {
+async function paintRemap(target, host, ready, extra, forced) {
   // Too early in the page's life to read its variables: wait for the DOM.
   if (!ready) return remapHosts.get(host) ? "wait" : "";
   const [{result: n} = {}] = await chrome.scripting.executeScript(
-    {target, func: remapPage, args: [rolesCss, REMAP_MIN, extra || ""], injectImmediately: true});
+    {target, func: remapPage, args: [rolesCss, forced ? 0 : REMAP_MIN, extra || ""], injectImmediately: true});
   remapHosts.set(host, n > 0);
   if (remapHosts.size > 500) remapHosts.delete(remapHosts.keys().next().value);
   return n > 0 ? "on" : "";
@@ -676,9 +677,9 @@ async function paint(tabId, frameId, url, {fresh, loaded}) {
   const target = {tabId, frameIds: [frameId]};
   // The remap first, where it may paint and the page has the variables.
   let remap = "";
-  if (answer.remap && host && remapHosts.get(host) !== false) {
+  if (answer.remap && host && (answer.remapForced || remapHosts.get(host) !== false)) {
     try {
-      remap = await paintRemap(target, host, loaded, answer.remapCss);
+      remap = await paintRemap(target, host, loaded, answer.remapCss, answer.remapForced);
     } catch (e) {
       remap = "";
     }

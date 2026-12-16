@@ -256,7 +256,10 @@ longer story of the family.
    remap's fixes ride in its own stylesheet). A fix for reader pages rides
    along with Dark Reader's own fix for that site. A fix that says
    `@remap on` picks its sites for the remap, and `@remap off` keeps the
-   remap off them even with the remap `on`. `@styles off` keeps the
+   remap off them even with the remap `on`. A site a fix picks gets the
+   remap even when its page has fewer plain color variables than the remap
+   asks for (1.7.3): LuCI, OpenWrt's router pages, builds nearly all of its
+   colors with `calc()`, and its fix pins those to roles. `@styles off` keeps the
    Catppuccin styles off its pages, for a page a style claims but wasn't
    written for, so the reader paints it. `@reader on` (1.6.1) hands its
    pages to the reader while the reader is on, for a site whose style paints

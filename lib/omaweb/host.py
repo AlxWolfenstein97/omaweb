@@ -148,11 +148,16 @@ class Index:
             mode is True or (mode == "sites" and "on" in said))
         # The remap paints in role colors like a style does, so the fixes
         # written for styled pages (cookie banners and such) apply there too.
+        # A fix that turns the remap on for its site vouches for it: the
+        # remap runs there even when the page has few plain color variables
+        # (LuCI builds nearly all of its colors with calc()), and the fix
+        # pins what the remap can't read.
+        forced = remap and "on" in said
         remap_css = "\n".join(f["css"] for f in self.fixes
                                if f["engine"] in ("styles", "remap", "any")
                                and fixes.matches(url, f["match"])) if remap else ""
         if not self.engines["reader"]:
-            return {"paint": False, "remap": remap, "remapCss": remap_css}
+            return {"paint": False, "remap": remap, "remapCss": remap_css, "remapForced": forced}
         fix = reader.fix_for(url)
         mine = [f for f in self.fixes
                 if f["engine"] in ("reader", "any") and fixes.matches(url, f["match"])]
@@ -166,7 +171,8 @@ class Index:
         if canvas and fix and fix.get("invert"):
             fix = dict(fix)
             fix["invert"] = [s for s in fix["invert"] if "canvas" not in s.lower()]
-        return {"paint": True, "remap": remap, "remapCss": remap_css, "fix": fix, "canvas": canvas}
+        return {"paint": True, "remap": remap, "remapCss": remap_css, "remapForced": forced,
+                "fix": fix, "canvas": canvas}
 
     def css(self, rel: str) -> str:
         if rel not in self.files:
