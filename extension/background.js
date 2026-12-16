@@ -260,6 +260,22 @@ function readerOn(theme, fix) {
     const roleFor = (h) => h < 15 || h >= 345 ? "red" : h < 40 ? "peach" : h < 70 ? "yellow"
       : h < 165 ? "green" : h < 195 ? "teal" : h < 320 ? "mauve" : "pink";
     const base = parse(roles.base);
+    // Any CSS color as sRGB 0-1, or null if mostly see-through: rgb() read
+    // directly, the rest (oklab(), oklch(), color(): Tailwind 4 writes these,
+    // mdpi.com's blue hero) through a one-pixel canvas.
+    const pixel = document.createElement("canvas").getContext("2d", {willReadFrequently: true});
+    const color = (v) => {
+      if (!v || v === "transparent" || v === "rgba(0, 0, 0, 0)") return null;
+      const m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(v);
+      if (m) return m[4] !== undefined && +m[4] < 0.5 ? null : [+m[1] / 255, +m[2] / 255, +m[3] / 255];
+      if (!pixel) return null;
+      pixel.clearRect(0, 0, 1, 1);
+      pixel.fillStyle = "#0000";
+      pixel.fillStyle = v;
+      pixel.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
+      return a < 128 ? null : [r / 255, g / 255, b / 255];
+    };
     const sheet = new CSSStyleSheet();
     const rules = new Set();
     const scan = () => {
@@ -268,9 +284,9 @@ function readerOn(theme, fix) {
       const wide = innerWidth * 0.5;
       for (const el of document.body.getElementsByTagName("*")) {
         if (el.offsetWidth < wide || el.offsetHeight < 120 || el.hasAttribute("data-omaweb-band")) continue;
-        const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(getComputedStyle(el).backgroundColor);
-        if (!m || (m[4] !== undefined && +m[4] < 0.5)) continue;
-        const [r, g, b] = [+m[1] / 255, +m[2] / 255, +m[3] / 255];
+        const c = color(getComputedStyle(el).backgroundColor);
+        if (!c) continue;
+        const [r, g, b] = c;
         const max = Math.max(r, g, b), min = Math.min(r, g, b), chroma = max - min;
         if (chroma < 0.2) continue;
         const h = (max === r ? ((g - b) / chroma + 6) % 6 : max === g ? (b - r) / chroma + 2 : (r - g) / chroma + 4) * 60;
