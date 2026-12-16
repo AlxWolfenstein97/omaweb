@@ -243,6 +243,7 @@ function readerOn(theme, fix) {
   if (old) {
     old.observer.disconnect();
     if (old.onScroll) removeEventListener("scroll", old.onScroll);
+    if (old.pictures) clearInterval(old.pictures);
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== old.sheet);
     for (const el of document.querySelectorAll("[data-omaweb-band]")) { el.removeAttribute("data-omaweb-band"); el.removeAttribute("data-omaweb-band-flat"); }
     for (const el of document.querySelectorAll("[data-omaweb-backdrop]")) el.removeAttribute("data-omaweb-backdrop");
@@ -291,10 +292,18 @@ function readerOn(theme, fix) {
       // Dark Reader's dimming of background pictures, such a picture is
       // dimmed. Only where it's on screen can the words on it be seen; pictures
       // with nothing written on them stay as they are.
+      scanPictures();
+    };
+    const looked = new WeakSet();
+    const scanPictures = () => {
+      if (!document.body || !DR.isEnabled()) return;
+      const wide = innerWidth * 0.5;
       for (const img of document.body.getElementsByTagName("img")) {
         if (looked.has(img) || img.offsetWidth < wide || img.offsetHeight < 120) continue;
         const box = img.getBoundingClientRect();
-        if (box.bottom < 0 || box.top > innerHeight) continue;
+        // Off screen either way: a carousel keeps its other slides beside the
+        // one shown (dell.com's hero); they're judged when they slide in.
+        if (box.bottom < 0 || box.top > innerHeight || box.right <= 0 || box.left >= innerWidth) continue;
         looked.add(img);
         let words = false;
         for (const fy of [0.25, 0.5, 0.75]) {
@@ -310,7 +319,6 @@ function readerOn(theme, fix) {
         if (words) img.setAttribute("data-omaweb-backdrop", "");
       }
     };
-    const looked = new WeakSet();
     const write = () => sheet.replaceSync([...rules].map((x) => `[data-omaweb-band="${x}"]{background-color:#${x}!important}`)
       .concat("[data-omaweb-band-flat]{background-image:none!important}",
         "img[data-omaweb-backdrop]{filter:brightness(.25)!important}").join("\n"));
@@ -321,7 +329,11 @@ function readerOn(theme, fix) {
     let scrolled = 0;
     const onScroll = () => { if (!scrolled) scrolled = setTimeout(() => { scrolled = 0; scan(); }, 500); };
     addEventListener("scroll", onScroll, {passive: true});
-    globalThis.__omawebBands = {observer, sheet, onScroll};
+    // A carousel slides its pictures in with a transform, which neither a
+    // scroll nor a new element announces: look again now and then while some
+    // picture is still unjudged.
+    const pictures = setInterval(scanPictures, 2000);
+    globalThis.__omawebBands = {observer, sheet, onScroll, pictures};
     setTimeout(scan, 1500);
   }
   return true;
@@ -334,6 +346,7 @@ function readerOff() {
   if (bands) {
     bands.observer.disconnect();
     if (bands.onScroll) removeEventListener("scroll", bands.onScroll);
+    if (bands.pictures) clearInterval(bands.pictures);
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== bands.sheet);
     for (const el of document.querySelectorAll("[data-omaweb-band]")) { el.removeAttribute("data-omaweb-band"); el.removeAttribute("data-omaweb-band-flat"); }
     for (const el of document.querySelectorAll("[data-omaweb-backdrop]")) el.removeAttribute("data-omaweb-backdrop");
