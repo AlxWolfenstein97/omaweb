@@ -245,7 +245,14 @@ function readerOn(theme, fix) {
     if (old.onScroll) removeEventListener("scroll", old.onScroll);
     if (old.pictures) clearInterval(old.pictures);
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== old.sheet);
-    for (const el of document.querySelectorAll("[data-omaweb-band]")) { el.removeAttribute("data-omaweb-band"); el.removeAttribute("data-omaweb-band-flat"); }
+    for (const el of document.querySelectorAll("[data-omaweb-band]")) {
+      try {
+        for (const [k, v, pri] of JSON.parse(el.getAttribute("data-omaweb-band-was") || "[]")) {
+          if (v) el.style.setProperty(k, v, pri); else el.style.removeProperty(k);
+        }
+      } catch (e) { /* a page rewrote it; leave the style as it is */ }
+      el.removeAttribute("data-omaweb-band"); el.removeAttribute("data-omaweb-band-flat"); el.removeAttribute("data-omaweb-band-was");
+    }
     for (const el of document.querySelectorAll("[data-omaweb-backdrop]")) el.removeAttribute("data-omaweb-backdrop");
     globalThis.__omawebBands = null;
   }
@@ -296,7 +303,16 @@ function readerOn(theme, fix) {
         el.setAttribute("data-omaweb-band", hex);
         // A gradient goes with the color; a picture stays.
         const image = getComputedStyle(el).backgroundImage;
-        if (image !== "none" && !/url\(/.test(image)) el.setAttribute("data-omaweb-band-flat", "");
+        const flat = image !== "none" && !/url\(/.test(image);
+        if (flat) el.setAttribute("data-omaweb-band-flat", "");
+        // Also inline: an !important color in a cascade layer (Tailwind 4's
+        // utilities, mdpi.com) beats any unlayered rule, the band sheet's
+        // too, but not the element's own style. What was there goes back
+        // when the reader goes off.
+        el.setAttribute("data-omaweb-band-was", JSON.stringify(["background-color", "background-image"]
+          .map((k) => [k, el.style.getPropertyValue(k), el.style.getPropertyPriority(k)])));
+        el.style.setProperty("background-color", "#" + hex, "important");
+        if (flat) el.style.setProperty("background-image", "none", "important");
         if (!rules.has(hex)) {
           rules.add(hex);
           write();
@@ -322,14 +338,28 @@ function readerOn(theme, fix) {
         if (box.bottom < 0 || box.top > innerHeight || box.right <= 0 || box.left >= innerWidth) continue;
         looked.add(img);
         let words = false;
+        // Words on it: an element above it with text of its own, or a box
+        // above it that holds text and fits on the picture (the points can
+        // fall between a headline's lines: dell.com). A fixed layer (a
+        // dialog over the whole page) doesn't count.
+        const judged = new Set();
+        const onIt = (el) => {
+          if (judged.has(el)) return false;
+          judged.add(el);
+          if (el.contains(img)) return false;
+          if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return true;
+          const r = el.getBoundingClientRect();
+          return r.width <= box.width * 1.05 && r.height <= box.height * 1.05
+            && getComputedStyle(el).position !== "fixed" && !!(el.innerText || "").trim();
+        };
         for (const fy of [0.25, 0.5, 0.75]) {
           for (const fx of [0.25, 0.5, 0.75]) {
+            if (words) break;
             const x = box.left + box.width * fx, y = box.top + box.height * fy;
             if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
             const stack = document.elementsFromPoint(x, y);
             const at = stack.indexOf(img);
-            if (at > 0 && stack.slice(0, at).some((el) => !el.contains(img)
-              && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))) words = true;
+            if (at > 0 && stack.slice(0, at).some(onIt)) words = true;
           }
         }
         if (words) img.setAttribute("data-omaweb-backdrop", "");
@@ -364,7 +394,14 @@ function readerOff() {
     if (bands.onScroll) removeEventListener("scroll", bands.onScroll);
     if (bands.pictures) clearInterval(bands.pictures);
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== bands.sheet);
-    for (const el of document.querySelectorAll("[data-omaweb-band]")) { el.removeAttribute("data-omaweb-band"); el.removeAttribute("data-omaweb-band-flat"); }
+    for (const el of document.querySelectorAll("[data-omaweb-band]")) {
+      try {
+        for (const [k, v, pri] of JSON.parse(el.getAttribute("data-omaweb-band-was") || "[]")) {
+          if (v) el.style.setProperty(k, v, pri); else el.style.removeProperty(k);
+        }
+      } catch (e) { /* a page rewrote it; leave the style as it is */ }
+      el.removeAttribute("data-omaweb-band"); el.removeAttribute("data-omaweb-band-flat"); el.removeAttribute("data-omaweb-band-was");
+    }
     for (const el of document.querySelectorAll("[data-omaweb-backdrop]")) el.removeAttribute("data-omaweb-backdrop");
     globalThis.__omawebBands = null;
   }
