@@ -942,7 +942,7 @@ def cmd_version(_args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="omaweb",
-        description="Websites in the active Omarchy theme: Catppuccin userstyles reshaped to it, Dark Reader's engine in its colors for the rest.",
+        description="Websites in the active Omarchy theme: Catppuccin styles, a site's own color variables remapped, or Dark Reader's engine in its colors.",
     )
     parser.add_argument("--version", action="version", version=f"omaweb {util.VERSION}")
     sub = parser.add_subparsers(dest="command")

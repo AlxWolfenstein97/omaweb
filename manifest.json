@@ -5,7 +5,7 @@
   "version": "1.7.10",
   "author": "AlxWolfenstein97",
   "license": "MIT",
-  "description": "Catppuccin userstyles reshaped to the active Omarchy theme and painted live by a small policy-installed extension, Dark Reader's engine in the same colors for every other site (or a remap of its own color variables where that measured better), and self-updating fixes for broken ones.",
+  "description": "Websites in your Omarchy theme's colors: Catppuccin's styles where a site has one, the site's own color variables pointed at your theme where it's built on them, and Dark Reader's engine in the same colors everywhere else, with per-site fixes that update themselves. Switch themes and open tabs follow.",
   "homepage": "https://github.com/AlxWolfenstein97/omaweb",
   "repository": "https://github.com/AlxWolfenstein97/omaweb",
   "kinds": [

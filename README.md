@@ -1,12 +1,13 @@
 # OmaWeb
 
 **Your desktop follows your Omarchy theme, but websites don't. OmaWeb paints
-GitHub, Wikipedia, YouTube, Reddit, Hacker News and many more sites in your
-theme's colors, using Catppuccin's well-loved website styles. Sites built on
-color variables (most modern ones) get those variables pointed at your theme,
-and every other site gets Dark Reader's engine, run by OmaWeb in the same
-colors, with links on your accent. Switch themes and open tabs repaint by themselves, no reload
-needed.**
+them in your theme's colors, whichever theme you're on. Sites Catppuccin has
+a style for (GitHub, Wikipedia, YouTube, Reddit, Hacker News and over a
+hundred more) get that style in your colors. Sites built on color variables,
+as many modern ones are, can get those variables pointed at your theme. Every
+other site gets Dark Reader's engine, run by OmaWeb in the same colors, with
+links on your accent. Per-site fixes update by themselves. Switch themes and
+open tabs repaint, no reload needed.**
 
 ![OmaWeb on Hackerman: catppuccin/userstyles, crates.io, Hacker News and Wikipedia](preview.png)
 
