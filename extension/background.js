@@ -669,8 +669,8 @@ function canvasHook(roles) {
   // Docs' pages) black ink is text, on dark paper (omarchy.org's hero on a
   // dark site theme) white is, so a canvas the page draws dark keeps its
   // shading under a dark theme and one drawn light is turned over. Until a
-  // canvas fills itself it counts as white paper. A page that repaints its background on a theme
-  // switch moves the paper with it.
+  // canvas fills itself it counts as white paper. A page that repaints its
+  // background on a theme switch moves the paper with it.
   const paper = new WeakMap();
   const raw = new WeakMap();
   const set = (next) => {
