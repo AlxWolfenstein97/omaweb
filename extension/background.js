@@ -304,7 +304,7 @@ function readerOn(theme, fix) {
     const looked = new WeakSet();
     const write = () => sheet.replaceSync([...rules].map((x) => `[data-omaweb-band="${x}"]{background-color:#${x}!important}`)
       .concat("[data-omaweb-band-flat]{background-image:none!important}",
-        "img[data-omaweb-backdrop]{filter:brightness(.4)!important}").join("\n"));
+        "img[data-omaweb-backdrop]{filter:brightness(.25)!important}").join("\n"));
     write();
     let timer = 0;
     const observer = new MutationObserver(() => { if (!timer) timer = setTimeout(() => { timer = 0; scan(); }, 2000); });
