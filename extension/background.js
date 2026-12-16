@@ -233,8 +233,10 @@ function readerOn(theme, fix) {
   const old = globalThis.__omawebBands;
   if (old) {
     old.observer.disconnect();
+    if (old.onScroll) removeEventListener("scroll", old.onScroll);
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== old.sheet);
     for (const el of document.querySelectorAll("[data-omaweb-band]")) { el.removeAttribute("data-omaweb-band"); el.removeAttribute("data-omaweb-band-flat"); }
+    for (const el of document.querySelectorAll("[data-omaweb-backdrop]")) el.removeAttribute("data-omaweb-backdrop");
     globalThis.__omawebBands = null;
   }
   const roles = theme && theme.omawebRoles;
@@ -271,15 +273,46 @@ function readerOn(theme, fix) {
         if (image !== "none" && !/url\(/.test(image)) el.setAttribute("data-omaweb-band-flat", "");
         if (!rules.has(hex)) {
           rules.add(hex);
-          sheet.replaceSync([...rules].map((x) => `[data-omaweb-band="${x}"]{background-color:#${x}!important}`)
-            .concat("[data-omaweb-band-flat]{background-image:none!important}").join("\n"));
+          write();
         }
       }
+      // A picture under the page's own words (a hero photo with the headline
+      // on it, system76.com/pop): Dark Reader keeps pictures as they are but
+      // lightens the words, so a pale photo left them light on light. Like
+      // Dark Reader's dimming of background pictures, such a picture is
+      // dimmed. Only where it's on screen can the words on it be seen; pictures
+      // with nothing written on them stay as they are.
+      for (const img of document.body.getElementsByTagName("img")) {
+        if (looked.has(img) || img.offsetWidth < wide || img.offsetHeight < 120) continue;
+        const box = img.getBoundingClientRect();
+        if (box.bottom < 0 || box.top > innerHeight) continue;
+        looked.add(img);
+        let words = false;
+        for (const fy of [0.25, 0.5, 0.75]) {
+          for (const fx of [0.25, 0.5, 0.75]) {
+            const x = box.left + box.width * fx, y = box.top + box.height * fy;
+            if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+            const stack = document.elementsFromPoint(x, y);
+            const at = stack.indexOf(img);
+            if (at > 0 && stack.slice(0, at).some((el) => !el.contains(img)
+              && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))) words = true;
+          }
+        }
+        if (words) img.setAttribute("data-omaweb-backdrop", "");
+      }
     };
+    const looked = new WeakSet();
+    const write = () => sheet.replaceSync([...rules].map((x) => `[data-omaweb-band="${x}"]{background-color:#${x}!important}`)
+      .concat("[data-omaweb-band-flat]{background-image:none!important}",
+        "img[data-omaweb-backdrop]{filter:brightness(.4)!important}").join("\n"));
+    write();
     let timer = 0;
     const observer = new MutationObserver(() => { if (!timer) timer = setTimeout(() => { timer = 0; scan(); }, 2000); });
     observer.observe(document.documentElement, {childList: true, subtree: true});
-    globalThis.__omawebBands = {observer, sheet};
+    let scrolled = 0;
+    const onScroll = () => { if (!scrolled) scrolled = setTimeout(() => { scrolled = 0; scan(); }, 500); };
+    addEventListener("scroll", onScroll, {passive: true});
+    globalThis.__omawebBands = {observer, sheet, onScroll};
     setTimeout(scan, 1500);
   }
   return true;
@@ -290,8 +323,10 @@ function readerOff() {
   const bands = globalThis.__omawebBands;
   if (bands) {
     bands.observer.disconnect();
+    if (bands.onScroll) removeEventListener("scroll", bands.onScroll);
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== bands.sheet);
     for (const el of document.querySelectorAll("[data-omaweb-band]")) { el.removeAttribute("data-omaweb-band"); el.removeAttribute("data-omaweb-band-flat"); }
+    for (const el of document.querySelectorAll("[data-omaweb-backdrop]")) el.removeAttribute("data-omaweb-backdrop");
     globalThis.__omawebBands = null;
   }
   return true;
