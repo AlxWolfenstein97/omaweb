@@ -81,7 +81,8 @@ function onHostMessage(msg) {
     if (!req) return;
     requests.delete(msg.id);
     req.resolve({paint: !!msg.paint, remap: !!msg.remap,
-    remapCss: typeof msg.remapCss === "string" ? msg.remapCss : "", fix: msg.fix || null});
+    remapCss: typeof msg.remapCss === "string" ? msg.remapCss : "", fix: msg.fix || null,
+    canvas: !!msg.canvas});
   } else if (msg.type === "css") {
     const req = requests.get(msg.id);
     if (!req) return;
@@ -509,14 +510,102 @@ async function paintRemap(target, host, ready, extra) {
   return n > 0 ? "on" : "";
 }
 
+// Runs in the page's own world (a fix said @canvas on): what the page draws
+// on 2D canvases takes the theme as it's drawn. Google Docs paints its whole
+// page that way, which no stylesheet reaches and Dark Reader can only invert.
+// Grays go by lightness onto the theme's ramp from base to text (paper on
+// base, ink on text, in light and dark themes alike); colors go to the role
+// for their hue (the accent patch's mapping), pale ones as a tint of base;
+// alpha stays. Pictures (drawImage), gradients and patterns are left as they
+// are. Roles null turns it off. Serialized on its own into the page.
+function canvasHook(roles) {
+  const live = globalThis.__omawebCanvas;
+  if (live) { live.set(roles); return true; }
+  const P = CanvasRenderingContext2D.prototype;
+  const props = ["fillStyle", "strokeStyle", "shadowColor"];
+  const own = {};
+  for (const name of props) own[name] = Object.getOwnPropertyDescriptor(P, name);
+  if (props.some((name) => !own[name] || !own[name].set)) return false;
+  const probe = document.createElement("canvas").getContext("2d");
+  const RAMP = ["base", "surface0", "surface1", "surface2", "overlay0", "overlay1",
+    "overlay2", "subtext0", "subtext1", "text"];
+  const roleFor = (h) => h < 15 || h >= 345 ? "red" : h < 40 ? "peach" : h < 70 ? "yellow"
+    : h < 165 ? "green" : h < 195 ? "teal" : h < 320 ? "mauve" : "pink";
+  const rgb = (c) => { const n = parseInt(String(c).slice(1, 7), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  let table = null;
+  let cache = new Map();
+  const set = (next) => {
+    cache = new Map();
+    table = next && RAMP.every((r) => next[r]) ? {
+      ramp: RAMP.map((r) => rgb(next[r])),
+      base: rgb(next.base),
+      role: (name) => next[name] ? rgb(next[name]) : null,
+    } : null;
+    // Let the page draw again with (or without) the new colors.
+    try { dispatchEvent(new Event("resize")); } catch (e) { /* not ours to fail */ }
+  };
+  const convert = (value) => {
+    if (!table || typeof value !== "string") return value;
+    const hit = cache.get(value);
+    if (hit !== undefined) return hit;
+    own.fillStyle.set.call(probe, "#000");
+    own.fillStyle.set.call(probe, value);
+    const norm = own.fillStyle.get.call(probe);
+    let r, g, b, a = 1, m;
+    if ((m = /^#([0-9a-f]{6})$/i.exec(norm))) [r, g, b] = rgb(norm);
+    else if ((m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(norm))) {
+      [r, g, b] = [+m[1], +m[2], +m[3]]; a = m[4] === undefined ? 1 : +m[4];
+    } else { cache.set(value, value); return value; }
+    const max = Math.max(r, g, b) / 255, min = Math.min(r, g, b) / 255;
+    const l = (max + min) / 2, d = max - min;
+    const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+    let out;
+    if (s < 0.2 || d < 0.08) {
+      // White paper is step 0 (base), black ink the last (text).
+      const at = (1 - l) * (table.ramp.length - 1);
+      const i = Math.min(table.ramp.length - 2, Math.floor(at));
+      out = mix(table.ramp[i], table.ramp[i + 1], at - i);
+    } else {
+      const R = r / 255, G = g / 255, B = b / 255;
+      let h = max === R ? ((G - B) / d) % 6 : max === G ? (B - R) / d + 2 : (R - G) / d + 4;
+      h = (h * 60 + 360) % 360;
+      const role = table.role(roleFor(h));
+      if (!role) { cache.set(value, value); return value; }
+      // Highlighter yellows and pale fills are tints of the page.
+      out = l > 0.75 ? mix(role, table.base, Math.min(0.85, (l - 0.75) / 0.25 * 0.85)) : role;
+    }
+    const result = a >= 1 ? `rgb(${out.join(", ")})` : `rgba(${out.join(", ")}, ${a})`;
+    if (cache.size > 2000) cache.clear();
+    cache.set(value, result);
+    return result;
+  };
+  for (const name of props) {
+    Object.defineProperty(P, name, {
+      configurable: true, enumerable: own[name].enumerable,
+      get() { return own[name].get.call(this); },
+      set(value) { own[name].set.call(this, convert(value)); },
+    });
+  }
+  globalThis.__omawebCanvas = {set};
+  set(roles);
+  return true;
+}
+
+async function paintCanvas(target, roles) {
+  await chrome.scripting.executeScript(
+    {target, world: "MAIN", func: canvasHook, args: [roles], injectImmediately: true});
+}
+
 async function paintReader(target, wanted, before) {
   if (!wanted) {
     if (before && before.reader) {
       await chrome.scripting.executeScript({target, func: readerOff, injectImmediately: true});
+      if (before.canvas) await paintCanvas(target, null).catch(() => {});
     }
     return "";
   }
-  const key = JSON.stringify([readerTheme, wanted.fix]);
+  const key = JSON.stringify([readerTheme, wanted.fix, wanted.canvas]);
   if (before && before.reader === key) return key;
   const [{result: loaded} = {}] = await chrome.scripting.executeScript(
     {target, func: readerLoaded, injectImmediately: true});
@@ -525,6 +614,9 @@ async function paintReader(target, wanted, before) {
   }
   await chrome.scripting.executeScript(
     {target, func: readerOn, args: [readerTheme, wanted.fix], injectImmediately: true});
+  if (wanted.canvas || (before && before.canvas)) {
+    await paintCanvas(target, wanted.canvas && readerTheme ? readerTheme.omawebRoles || null : null).catch(() => {});
+  }
   return key;
 }
 
@@ -561,7 +653,7 @@ async function paint(tabId, frameId, url, {fresh, loaded}) {
   // On a page's first visit, hold the reader until the remap had its look.
   const undecided = answer.remap && host && !loaded && !remapHosts.has(host);
   const wanted = answer.paint && !remap && !undecided ? answer : null;
-  const readerKey = wanted ? JSON.stringify([readerTheme, wanted.fix]) : "";
+  const readerKey = wanted ? JSON.stringify([readerTheme, wanted.fix, wanted.canvas]) : "";
   if (before && before.css === css && (before.reader || "") === readerKey && !remap && !before.remap) {
     before.url = url;
     if (css && loaded) await styleCheck(target).catch(() => {});
@@ -585,7 +677,8 @@ async function paint(tabId, frameId, url, {fresh, loaded}) {
     injected.delete(key);
     return;
   }
-  if (css || reader || remap) injected.set(key, {tabId, frameId, url, css, imports, reader, remap});
+  const canvas = !!(reader && wanted && wanted.canvas);
+  if (css || reader || remap) injected.set(key, {tabId, frameId, url, css, imports, reader, remap, canvas});
   else injected.delete(key);
 }
 

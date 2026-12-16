@@ -21,7 +21,11 @@ than the reader) or ``@remap off`` (never; the reader does), and
 ``@styles off``: the Catppuccin styles stay off its pages, for a page a style
 claims but wasn't written for. ``@reader on`` hands its pages to the reader
 while the reader is on, for a site whose style paints only part of it; with
-the reader off the style stays.
+the reader off the style stays. ``@canvas on`` (reader fixes) recolors what
+the page draws on 2D canvases as it draws it, for an editor that paints its
+page that way (Google Docs): grays by lightness between the theme's base and
+text, colors by hue to their role, pictures as they are; Dark Reader's own
+inversion of those canvases is dropped there.
 """
 
 from __future__ import annotations
@@ -109,6 +113,8 @@ def problems(text: str) -> list[str]:
         found.append(f"bad @styles {info.get('styles')}")
     if info.get("reader", "on") != "on":
         found.append(f"bad @reader {info.get('reader')}")
+    if info.get("canvas", "on") != "on":
+        found.append(f"bad @canvas {info.get('canvas')}")
     for pattern, label in FORBIDDEN:
         if pattern.search(text):
             found.append(f"uses {label}")
@@ -202,6 +208,7 @@ def load() -> list[dict[str, Any]]:
                     "remap": info.get("remap"),
                     "styles": info.get("styles"),
                     "reader": info.get("reader"),
+                    "canvas": info.get("canvas"),
                     "css": text})
     return out
 

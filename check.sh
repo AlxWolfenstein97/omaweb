@@ -289,6 +289,10 @@ check(ok and svgp.count("const __omawebView") == 1 and "+ __omawebView}" in svgp
       "reader: SVG sprite views (url#view) keep their fragment")
 import shutil, subprocess
 if shutil.which("node"):
+    hook = subprocess.run(["node", "tests/canvas-hook.mjs", "extension/background.js"],
+                          capture_output=True, text=True)
+    check(hook.returncode == 0, "canvas hook: paper on base, ink on text, colors by role ("
+          + str(hook.stdout.count("ok  ")) + " checks)")
     probe = r"""
 const tryModifyBgColor = (c) => "BG<" + c + ">", tryModifyTextColor = (c) => "TX<" + c + ">";
 const parseColorWithCache = (c) => {
@@ -454,6 +458,14 @@ config.set_engine("reader", False)
 host = Index(); host.load()
 check(host.message()["styleSkip"] == [], "fixes: with the reader off, @reader on leaves the style on")
 config.set_engine("reader", "auto")
+check(fixes.problems(reader_fix.replace("@engine reader", "@engine reader\n@canvas off")), "fixes: refuses a bad @canvas")
+fixes.install({"docs": reader_fix.replace("example.com", "docs.google.com").replace("@engine reader", "@engine reader\n@canvas on")})
+host = Index(); host.load()
+docs = host.reader_for("https://docs.google.com/document/d/x/edit")
+check(docs["canvas"] and not host.reader_for("https://example.com/")["canvas"],
+      "fixes: @canvas on reaches the extension for its pages only")
+check(not any("canvas" in s.lower() for s in (docs.get("fix") or {}).get("invert") or []),
+      "fixes: with @canvas on, Dark Reader's own canvas inversion is dropped")
 from omaweb.host import OVERLAY_STYLES
 check("shinigami-eyes" in OVERLAY_STYLES, "host: add-on styles are overlays")
 config.set_engine("fixes", False)

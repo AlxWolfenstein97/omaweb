@@ -154,12 +154,19 @@ class Index:
         if not self.engines["reader"]:
             return {"paint": False, "remap": remap, "remapCss": remap_css}
         fix = reader.fix_for(url)
-        extra = [f["css"] for f in self.fixes
-                 if f["engine"] in ("reader", "any") and fixes.matches(url, f["match"])]
+        mine = [f for f in self.fixes
+                if f["engine"] in ("reader", "any") and fixes.matches(url, f["match"])]
+        extra = [f["css"] for f in mine]
         if extra:
             fix = dict(fix or {})
             fix["css"] = "\n".join([fix.get("css") or "", self.roles_css, *extra]).strip()
-        return {"paint": True, "remap": remap, "remapCss": remap_css, "fix": fix}
+        # The canvas hook recolors those canvases as they're drawn; Dark
+        # Reader inverting them as well would undo it.
+        canvas = any(f.get("canvas") == "on" for f in mine)
+        if canvas and fix and fix.get("invert"):
+            fix = dict(fix)
+            fix["invert"] = [s for s in fix["invert"] if "canvas" not in s.lower()]
+        return {"paint": True, "remap": remap, "remapCss": remap_css, "fix": fix, "canvas": canvas}
 
     def css(self, rel: str) -> str:
         if rel not in self.files:
