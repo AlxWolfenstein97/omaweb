@@ -84,12 +84,7 @@ def _compile_catalog(styles: list[dict[str, Any]], *, theme: dict[str, Any],
     skipped: list[dict[str, str]] = []
     done = 0
 
-    from . import exclusions  # local import keeps the build graph flat
-
     def task(entry: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
-        reason = exclusions.reason_for_entry(entry, extract_blocks=lessc.extract_blocks)
-        if reason:
-            return None, lessc.SKIP_PREFIX + reason
         return lessc.build_style(
             entry, lessc=lessc_bin, lib_path=lib_path, palette_less=palette_text,
             out_root=cache, workdir=work, timeout=timeout,

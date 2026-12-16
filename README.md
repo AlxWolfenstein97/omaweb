@@ -170,8 +170,9 @@ touched.
   isn't from the store. Use `omaweb disable --all` or the uninstaller instead.
 - **Firefox, Zen and LibreWolf** refuse extensions that aren't signed by
   Mozilla, and Omarchy doesn't theme their window either.
-- **WhatsApp Web is left alone on purpose:** Omarchy's own WhatsApp extension
-  already themes it.
+- **WhatsApp Web gets its Catppuccin style** next to Omarchy's WhatsApp
+  Slim: Slim sets the narrow layout and WhatsApp's own dark or light mode,
+  the style only colors (checked logged in, chat list and an open chat).
 - **Theme switches work offline.** The styles are downloaded once and checked
   for updates at most once a week, after `omarchy update`.
 - **A style broken by a site's redesign** gets fixed upstream by Catppuccin.

@@ -19,8 +19,7 @@ Two engines, two switches (config ``engines``):
   ``auto`` (the default) runs it unless the Dark Reader extension itself is
   installed in a browser profile, so the two never paint the same page.
 
-Sites kept unthemed (``omaweb darkreader unthemed``) and Omarchy's hard
-exclusions are skipped by both.
+Sites kept unthemed (``omaweb darkreader unthemed``) are skipped by both.
 """
 
 from __future__ import annotations
@@ -36,7 +35,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import config, darkreader, exclusions, util
+from . import config, darkreader, util
 
 REGISTRY_URL = "https://registry.npmjs.org/darkreader/latest"
 FIXES_URL = ("https://raw.githubusercontent.com/darkreader/darkreader/main/"
@@ -619,9 +618,8 @@ def packed_script() -> tuple[bytes, bool]:
 
 
 def skip_patterns(cfg: dict[str, Any] | None = None) -> list[str]:
-    """Sites the reader leaves alone: the user's unthemed list and Omarchy's."""
-    return sorted({*darkreader.user_patterns(cfg if cfg is not None else config.load()),
-                   *exclusions.disabled_patterns()})
+    """Sites the reader leaves alone: the user's unthemed list."""
+    return sorted(set(darkreader.user_patterns(cfg if cfg is not None else config.load())))
 
 
 # --------------------------------------------------------------------------- url patterns

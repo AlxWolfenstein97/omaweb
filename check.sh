@@ -206,10 +206,8 @@ check(index["counts"]["errors"] == 0, "no compile errors")
 check(index["counts"]["skipped"] >= 1, f"skipped {index['counts']['skipped']} styles")
 check(any(item["id"] == "stylus" for item in index["skipped"]),
       "extension-only stylus style is skipped, not an error")
-check(any(item["id"] == "whatsapp-web" for item in index["skipped"]),
-      "WhatsApp Web style is hard-excluded")
-check(not any(s["id"] == "whatsapp-web" for s in index["styles"]),
-      "WhatsApp Web has no compiled style")
+check(any(s["id"] == "whatsapp-web" for s in index["styles"]),
+      "WhatsApp Web gets its Catppuccin style (colors only, beside WhatsApp Slim)")
 check(len(index["styles"]) >= 120, "styles in index")
 check(pathlib.Path(index["cssRoot"]).is_dir(), "index points the host at the compiled css")
 check(host.css("s/github/0.css").strip(), "host serves an enabled style's css")
@@ -366,7 +364,6 @@ check(host.message()["readerTheme"]["darkSchemeBackgroundColor"]
       == index["theme"]["roles"]["base"], "reader: theme follows colors.toml")
 check(host.reader_for("https://example.com/")["paint"], "reader: paints an uncovered site")
 check(not host.reader_for("https://skipme.test/")["paint"], "reader: skips an unthemed site")
-check(not host.reader_for("https://web.whatsapp.com/")["paint"], "reader: skips WhatsApp Web")
 config.set_engine("styles", False)
 host = Index(); host.load()
 check(host.message()["blocks"] == [] and not host.files, "engine: styles off sends no styles")
@@ -483,8 +480,6 @@ check(dr["theme"]["styleSystemControls"] is True,
 check(dr["detectDarkTheme"] is True, "darkreader: native dark sites are detected")
 check("claude.ai" not in dr["disabledFor"],
       "darkreader: a disabled style is not disabled")
-check("web.whatsapp.com" in dr["disabledFor"],
-      "darkreader: WhatsApp Web stays with WhatsApp Slim")
 check(any(p.startswith("/") and "github.com" in p for p in dr["disabledFor"]),
       "darkreader: regexp matches are carried over")
 check(darkreader.site_patterns([{"type": "domain", "value": "*.example.com"}])
