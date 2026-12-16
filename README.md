@@ -230,6 +230,9 @@ longer story of the family.
    already painted with the same theme and fix is left as it is (1.7.5):
    restarting the reader would rebuild all its stylesheets and show the
    site's own colors for a second or two.
+   Likewise a style that claimed a page but painted nothing on it isn't
+   tried again on that page's in-app navigations (1.7.6); a new page load
+   checks afresh.
 
    **The accent patch.** Dark Reader only takes a background and a text
    color. While packing, OmaWeb wraps Dark Reader's three color functions

@@ -342,6 +342,10 @@ function readerOff() {
   return true;
 }
 
+function styleMissedHere() {
+  return globalThis.__omawebStyleMissed === location.origin;
+}
+
 function readerLoaded() {
   return !!globalThis.DarkReader;
 }
@@ -533,6 +537,9 @@ function checkStyle(roleColors, twinColors = []) {
     const on = seen.filter((c) => !white(c) && (roles.some((r) => near(c, r, 60))
       || twins.some((r) => near(c, r, 12)))).length;
     if (seen.length >= 10 && on / seen.length < 0.5) {
+      // Kept in the page: a single-page app's next in-app address is a new
+      // page to the worker, which also forgets when Chrome puts it to sleep.
+      globalThis.__omawebStyleMissed = location.origin;
       chrome.runtime.sendMessage({omaweb: "style-failed"}).catch(() => {});
     }
   }, 1500);
@@ -683,7 +690,16 @@ function styleCheck(target) {
 async function paint(tabId, frameId, url, {fresh, loaded}) {
   const key = tabId + ":" + frameId;
   const before = fresh ? null : injected.get(key);
-  const css = await cssForUrl(url);
+  let css = await cssForUrl(url);
+  // An in-app navigation in a page where the style already missed: don't try
+  // it again. Each try turns the reader off until the check finds the miss
+  // (Outlook, which the Word style claims, went light on every opened mail).
+  // A new document checks afresh.
+  if (css && !fresh && loaded) {
+    const [{result: missed} = {}] = await chrome.scripting.executeScript(
+      {target: {tabId, frameIds: [frameId]}, func: styleMissedHere, injectImmediately: true}).catch(() => []);
+    if (missed) css = "";
+  }
   const answer = css ? {paint: false, remap: false} : await readerFor(url);
   let host = "";
   try { host = new URL(url).hostname.toLowerCase(); } catch (e) { /* not a web page */ }
