@@ -731,12 +731,23 @@ function canvasHook(roles) {
   for (const name of props) {
     Object.defineProperty(P, name, {
       configurable: true, enumerable: own[name].enumerable,
-      get() { return own[name].get.call(this); },
+      // Reading a color back gives what the page set, not what it was
+      // drawn in: pages that parse colors by setting and reading them on a
+      // canvas (omarchy.org's hero) would otherwise convert them twice.
+      // After a restore() the drawn value no longer matches and reads as is.
+      get() {
+        const now = own[name].get.call(this);
+        const mine = raw.get(this);
+        return mine && mine[name] && mine[name].drawn === now ? mine[name].set : now;
+      },
       set(value) {
         let mine = raw.get(this);
         if (!mine) raw.set(this, mine = {});
-        mine[name] = value;
-        own[name].set.call(this, convert(value, paperOf(this)));
+        own[name].set.call(this, value);
+        const set = own[name].get.call(this);
+        if (typeof set !== "string" || !table) { mine[name] = null; return; }
+        own[name].set.call(this, convert(set, paperOf(this)));
+        mine[name] = {set, drawn: own[name].get.call(this)};
       },
     });
   }
@@ -746,15 +757,17 @@ function canvasHook(roles) {
   if (fillRect) {
     P.fillRect = function (x, y, w, h) {
       const c = this.canvas, mine = raw.get(this);
-      if (table && c && mine && typeof mine.fillStyle === "string"
-        && Math.abs(w * h) >= 0.9 * c.width * c.height) {
-        const parsed = parse(mine.fillStyle);
+      const fill = mine && mine.fillStyle && mine.fillStyle.drawn === own.fillStyle.get.call(this)
+        ? mine.fillStyle.set : null;
+      if (table && c && fill && Math.abs(w * h) >= 0.9 * c.width * c.height) {
+        const parsed = parse(fill);
         if (parsed && parsed[3] >= 0.9) {
           const [r, g, b] = parsed;
           const L = Math.round((Math.max(r, g, b) + Math.min(r, g, b)) / 510 * 100) / 100;
           if (L !== paperOf(this)) {
             paper.set(c, L);
-            own.fillStyle.set.call(this, convert(mine.fillStyle, L));
+            own.fillStyle.set.call(this, convert(fill, L));
+            mine.fillStyle.drawn = own.fillStyle.get.call(this);
           }
         }
       }
