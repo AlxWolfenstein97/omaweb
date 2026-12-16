@@ -461,6 +461,108 @@ URL_VAR_HOOK = """                        declarations.push({
                     return declarations;"""
 
 
+# A gradient clipped to the letters (background-clip: text) paints the text,
+# but Dark Reader converts every gradient as a background: a black gradient
+# headline stays black on the page it darkened (Microsoft 365's sign-in
+# page). When the rule that holds the gradient clips it to text itself, its
+# colors convert as text colors. The guard keeps the hook off an engine
+# whose gradient colors stopped being plain background colors. Optional,
+# like LIGHT_DARK.
+INK_GUARD = """    function modifyGradientColor(rgb, theme) {
+        return modifyBackgroundColor(rgb, theme);
+    }"""
+
+INK_ANCHOR = """            const getGradientModifier = (gradient) => {
+                const {typeGradient, match, hasComma} = gradient;"""
+
+INK_HOOK = """            const getGradientModifier = (gradient) => {
+                const modifyGradientColor = __omawebTextClip(rule) ? modifyForegroundColor : modifyBackgroundColor;
+                const {typeGradient, match, hasComma} = gradient;"""
+
+
+# A `background` that names a variable can't be split into its parts by the
+# browser, so Dark Reader gets it whole, swaps the variable for its twin and
+# leaves the rest as written: in `background: #f6f8f0 var(--picture) center`
+# the cream stays cream (the same sign-in page's hero), where the same color
+# without the variable would have been converted. This converts the colors
+# written out beside the variable too: top-level ones and the stops of
+# gradients, never anything inside var() or url(). Optional, like LIGHT_DARK.
+LITERAL_ANCHOR = """                            (fallback) => tryModifyBgColor(fallback, theme)
+                        );
+                        if (property === "box-shadow") {"""
+
+LITERAL_HOOK = """                            (fallback) => tryModifyBgColor(fallback, theme)
+                        );
+                        if (property !== "box-shadow") {
+                            return __omawebBgLiterals(variableReplaced, theme, rule);
+                        }
+                        if (property === "box-shadow") {"""
+
+# The same declaration with its color written as rgb() or hsl() first:
+# Dark Reader takes any value that starts that way for one color built from
+# variables, finds it isn't one and leaves it. With more than one piece in a
+# `background` it isn't a color, and goes the way above instead.
+LITERAL_FIRST = ("""            const isConstructedColor = sourceValue.match(/^\\s*(rgb|hsl)a?\\(/);""",
+                 """            const isConstructedColor = sourceValue.match(/^\\s*(rgb|hsl)a?\\(/) &&
+                !(property === "background" && __omawebPieces(sourceValue.trim()).length > 1);""")
+
+INK_HELPER = r"""
+    function __omawebTextClip(rule) {
+        try {
+            const style = rule && rule.style;
+            return Boolean(style) && /\btext\b/.test(
+                style.getPropertyValue("background-clip") + " " + style.getPropertyValue("-webkit-background-clip"));
+        } catch (e) {
+            return false;
+        }
+    }
+    // The top-level pieces of a CSS value, separators kept; functions and
+    // quoted strings stay whole.
+    function __omawebPieces(value) {
+        const out = [];
+        let depth = 0, quote = "", start = 0;
+        for (let i = 0; i < value.length; i++) {
+            const ch = value[i];
+            if (quote) {
+                if (ch === "\\") i++;
+                else if (ch === quote) quote = "";
+                continue;
+            }
+            if (ch === '"' || ch === "'") { quote = ch; continue; }
+            if (ch === "(") { depth++; continue; }
+            if (ch === ")") { depth = Math.max(0, depth - 1); continue; }
+            if (depth === 0 && (ch === " " || ch === "," || ch === "/" || ch === "\n" || ch === "\t")) {
+                if (i > start) out.push(value.slice(start, i));
+                out.push(ch);
+                start = i + 1;
+            }
+        }
+        if (start < value.length) out.push(value.slice(start));
+        return out;
+    }
+    function __omawebBgLiterals(value, theme, rule) {
+        const modify = __omawebTextClip(rule) ? tryModifyTextColor : tryModifyBgColor;
+        const color = (piece) => {
+            const rgb = parseColorWithCache(piece);
+            return rgb && rgb.a !== 0 ? modify(piece, theme) : piece;
+        };
+        const walk = (text) => __omawebPieces(text).map((piece) => {
+            const open = piece.indexOf("(");
+            if (open < 0) return /^(#[0-9a-f]{3,8}|[a-z]{3,})$/i.test(piece) ? color(piece) : piece;
+            if (!piece.endsWith(")")) return piece;
+            const name = piece.slice(0, open).toLowerCase();
+            if (name.endsWith("-gradient")) return piece.slice(0, open + 1) + walk(piece.slice(open + 1, -1)) + ")";
+            return /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)$/.test(name) && !piece.includes("var(") ? color(piece) : piece;
+        }).join("");
+        try {
+            return walk(value);
+        } catch (e) {
+            return value;
+        }
+    }
+"""
+
+
 # Dark Reader reads light-dark(a, b) only when a and b are color names or
 # functions, so light-dark(#fff, #131314) (how Google's Material 3 apps write
 # their palette) isn't a color to it: those variables keep the site's own dark
@@ -496,6 +598,16 @@ def patch_script(text: str) -> tuple[str, bool]:
     if text.count(SVG_ANCHOR) == 1:
         text = text.replace(SVG_ANCHOR, SVG_HOOK + SVG_ANCHOR, 1)
         helpers += SVG_HELPER
+    ink = text.count(INK_GUARD) == 1 and text.count(INK_ANCHOR) == 1
+    literal = text.count(LITERAL_ANCHOR) == 1
+    if ink:
+        text = text.replace(INK_ANCHOR, INK_HOOK, 1)
+    if literal:
+        text = text.replace(LITERAL_ANCHOR, LITERAL_HOOK, 1)
+        if text.count(LITERAL_FIRST[0]) == 1:
+            text = text.replace(*LITERAL_FIRST)
+    if ink or literal:
+        helpers += INK_HELPER
     text = text.replace(marker, helpers + "    " + marker, 1)
     return text, True
 

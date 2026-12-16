@@ -26,7 +26,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from . import bundle, config, lessc, palette, util
+from . import bundle, config, filters, lessc, palette, util
 
 
 def _now() -> str:
@@ -75,7 +75,9 @@ def _compile_catalog(styles: list[dict[str, Any]], *, theme: dict[str, Any],
     cache.mkdir(parents=True, exist_ok=True)
     work = cache / "work"
     work.mkdir(parents=True, exist_ok=True)
-    palette_text = palette.palette_less(theme["roles"], theme["mode"])
+    # The icons a style recolors with a filter follow the theme as well.
+    chains = filters.for_roles(theme["roles"], theme["mode"], lib_path)
+    palette_text = palette.palette_less(theme["roles"], theme["mode"], chains)
 
     results: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
@@ -116,7 +118,7 @@ def _compile_catalog(styles: list[dict[str, Any]], *, theme: dict[str, Any],
     skipped.sort(key=lambda item: item["id"])
     catalog = {
         "generatedAt": _now(),
-        "theme": {"name": theme["name"], "mode": theme["mode"]},
+        "theme": {"name": theme["name"], "mode": theme["mode"], "filters": chains},
         "styles": results,
         "errors": errors,
         "skipped": skipped,
@@ -197,6 +199,9 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
             "name": theme["name"],
             "mode": theme["mode"],
             "roles": theme["roles"],
+            # Each role's icon filter, as this build's styles use them; fixes
+            # get them as --omaweb-<role>-filter.
+            "filters": (catalog.get("theme") or {}).get("filters") or {},
         },
         # The extension's native host serves CSS straight from this build.
         "cssRoot": str(cache),

@@ -218,7 +218,7 @@ check(host.css("s/claude/0.css") == "", "host refuses css outside its index")
 check(host.css("../../index.json") == "", "host refuses paths outside the build")
 
 check(config.normalize({"probe": {"urls": {}}, "extraSites": []})
-      == {"version": 1, "theme": "auto", "overrides": {},
+      == {"version": 1, "theme": "auto", "overrides": {}, "addresses": {},
           "engines": {"styles": True, "reader": "auto", "fixes": True, "remap": "auto"},
           "darkreader": {"unthemed": [], "copyTo": config.DEFAULT_COPY_TO}},
       "config drops probe and extra sites")
@@ -267,6 +267,55 @@ ld, ok = reader.patch_script(sample + "        const m = c.match(\n            "
 check(ok and reader.LIGHT_DARK[1] in ld and reader.LIGHT_DARK[0] not in ld,
       "reader: light-dark() takes hex colors")
 check(reader.patch_script(sample)[1], "reader: the accent patch applies without the light-dark() line")
+# Gradient text and colors beside a variable: hooks into Dark Reader's own
+# lines, each optional, and the helpers they call, run for real under node.
+plain = reader.patch_script(sample)[0]
+check("__omawebTextClip" not in plain and "__omawebBgLiterals" not in plain,
+      "reader: no gradient or literal hooks on an engine without their lines")
+ink, ok = reader.patch_script(sample + reader.INK_GUARD + "\n" + reader.INK_ANCHOR + "\n")
+check(ok and reader.INK_HOOK in ink and ink.count("function __omawebTextClip(") == 1,
+      "reader: a gradient clipped to text converts as text")
+check(reader.INK_HOOK not in reader.patch_script(sample + reader.INK_ANCHOR + "\n")[0],
+      "reader: the gradient hook stays off when gradient colors changed upstream")
+lit, ok = reader.patch_script(sample + reader.LITERAL_ANCHOR + "\n" + reader.LITERAL_FIRST[0] + "\n")
+check(ok and reader.LITERAL_HOOK in lit and reader.LITERAL_FIRST[1] in lit
+      and lit.count("function __omawebBgLiterals(") == 1,
+      "reader: colors beside a variable in a background are converted")
+check(reader.LITERAL_FIRST[1] not in reader.patch_script(sample + reader.LITERAL_FIRST[0] + "\n")[0],
+      "reader: the rgb()-first hook needs the literal hook")
+import shutil, subprocess
+if shutil.which("node"):
+    probe = r"""
+const tryModifyBgColor = (c) => "BG<" + c + ">", tryModifyTextColor = (c) => "TX<" + c + ">";
+const parseColorWithCache = (c) => {
+  c = c.trim().toLowerCase();
+  if (c === "transparent" || /,\s*0\)$/.test(c)) return {r: 0, g: 0, b: 0, a: 0};
+  return /^#[0-9a-f]{3,8}$/.test(c) || /^(rgba?|hsla?)\([^()]*\)$/.test(c) || ["white", "black"].includes(c) ? {r: 1, g: 1, b: 1, a: 1} : null;
+};
+""" + reader.INK_HELPER + r"""
+const rule = (clip, prefixed = "") => ({style: {getPropertyValue: (p) => p === "background-clip" ? clip : p === "-webkit-background-clip" ? prefixed : ""}});
+const cases = [
+  ["#f6f8f0 var(--darkreader-bgimg--x, none) center/cover no-repeat", null, "BG<#f6f8f0> var(--darkreader-bgimg--x, none) center/cover no-repeat"],
+  ["var(--x) no-repeat center white", null, "var(--x) no-repeat center BG<white>"],
+  ["var(--a, #fff) no-repeat", null, "var(--a, #fff) no-repeat"],
+  ["url(\"a) b.png\") #fff var(--pos)", null, "url(\"a) b.png\") BG<#fff> var(--pos)"],
+  ["linear-gradient(to right, #fff 0%, rgba(0, 0, 0, 0.5) 100%), var(--x)", null, "linear-gradient(to right, BG<#fff> 0%, BG<rgba(0, 0, 0, 0.5)> 100%), var(--x)"],
+  ["linear-gradient(var(--a), #eee)", null, "linear-gradient(var(--a), BG<#eee>)"],
+  ["transparent var(--x)", null, "transparent var(--x)"],
+  ["rgba(0, 0, 0, 0) var(--x)", null, "rgba(0, 0, 0, 0) var(--x)"],
+  ["rgb(var(--rgb)) var(--x) cover", null, "rgb(var(--rgb)) var(--x) cover"],
+  ["linear-gradient(#000, #333) var(--p)", rule("text"), "linear-gradient(TX<#000>, TX<#333>) var(--p)"],
+  ["#000 var(--p)", rule("", "text"), "TX<#000> var(--p)"],
+  ["#000 var(--p)", rule("border-box"), "BG<#000> var(--p)"],
+];
+const bad = cases.filter(([value, r, want]) => __omawebBgLiterals(value, {}, r) !== want).map(([value, r]) => value + " => " + __omawebBgLiterals(value, {}, r));
+if (__omawebTextClip(null) || __omawebTextClip({}) || !__omawebTextClip(rule("border-box, text"))) bad.push("text clip");
+if (__omawebPieces("rgb(1, 2, 3)").length !== 1 || __omawebPieces("rgb(1, 2, 3) var(--x)").length !== 3) bad.push("pieces");
+console.log(bad.length ? "BAD " + bad.join(" ;; ") : "ok");
+"""
+    ran = subprocess.run(["node", "-e", probe], capture_output=True, text=True)
+    check(ran.stdout.strip() == "ok", "reader: the background helpers leave variables, pictures and clear colors alone"
+          + ("" if ran.stdout.strip() == "ok" else f" ({(ran.stdout + ran.stderr).strip()[:300]})"))
 from omaweb import fixes as fixmod
 twin = fixmod.opposite({"base": "#1e1e2e", "text": "#cdd6f4", "crust": "#11111b", "blue": "#89b4fa"})
 check(twin["base"] > "#d" and twin["text"] < "#4" and twin["crust"] < twin["base"],
@@ -276,6 +325,36 @@ check("--omaweb-dark-base:#1e1e2e" in css and "--omaweb-light-base:#" in css and
       "fixes: roles per mode, the theme's own and its twin")
 check("--omaweb-light-base:#1e1e2e" in fixmod.roles_css({"base": "#1e1e2e", "text": "#cdd6f4"}, "dark", False),
       "fixes: with the theme winning, both modes are the theme")
+
+# Icon filters: Catppuccin's own chains are the reference for the color math,
+# and a theme's chains must paint the theme's colors.
+from omaweb import filters
+lib = pathlib.Path(sys.argv[2]) / "lib" / "vendor" / "less" / "lib" / "std" / "v1.less"
+own = filters.stock(lib)
+def off(chain, color):
+    got = filters.rendered(chain)
+    return sum(abs(int(got[i:i + 2], 16) - int(color[i:i + 2], 16)) for i in (1, 3, 5))
+check(len(own) == 4 and all(len(flavor) == 26 for flavor in own.values()),
+      "filters: Catppuccin's chains read from its library")
+check(max(off(chain, color) for flavor in own.values() for color, chain in flavor.values()) <= 20,
+      "filters: Catppuccin's chains paint Catppuccin's colors (the color math matches)")
+check(filters.for_roles({r: c for r, (c, _) in own["mocha"].items()}, "dark", lib)
+      == {r: chain for r, (_, chain) in own["mocha"].items()},
+      "filters: a stock color keeps Catppuccin's stock chain")
+check(filters.for_roles({"text": "#cdd6f4"}, "dark", lib) == {}, "filters: none unless every role has a color")
+chains = index["theme"]["filters"]
+check(set(chains) == set(palette.ROLE_NAMES), "filters: the index has a chain per role")
+check(max(off(chains[r], index["theme"]["roles"][r]) for r in chains) <= 20,
+      "filters: each chain paints its role's color")
+check(filters.css(filters.solve("#7aa2f7")[0]) == filters.css(filters.solve("#7aa2f7")[0]),
+      "filters: the same color always gives the same chain")
+gmail = (pathlib.Path(index["cssRoot"]) / "s" / "gmail" / "0.css").read_text()
+check(chains["text"] in gmail and own["mocha"]["text"][1] not in gmail,
+      "filters: a compiled style carries the theme's chains, not Catppuccin's")
+css = fixmod.roles_css(index["theme"]["roles"], "dark", True, chains)
+check("--omaweb-text-filter:" + chains["text"] in css and "--omaweb-accent-filter:" + chains["mauve"] in css,
+      "fixes: each role's icon filter as a variable")
+check("--omaweb-crust-filter:" in host.message()["rolesCss"], "host: the filters ride with the roles")
 half = reader.patch_script(sample + "const schemeColor = isSystemDarkModeEnabled()\n    ? match[3]\n    : match[1];\n")[0]
 check("const schemeColor = match[1];" in half, "reader: light-dark() takes the light half")
 check(set(reader.theme(index)["omawebRoles"]) == set(reader.SNAP_ROLES),
@@ -363,6 +442,15 @@ fixes.install({"skip": reader_fix.replace("@engine reader", "@engine reader\n@st
 host = Index(); host.load()
 check(host.message()["styleSkip"] == [[{"type": "domain", "value": "example.com"}]],
       "fixes: @styles off reaches the extension")
+check(fixes.problems(reader_fix.replace("@engine reader", "@engine reader\n@reader off")), "fixes: refuses a bad @reader")
+fixes.install({"hand": reader_fix.replace("@engine reader", "@engine reader\n@reader on")})
+host = Index(); host.load()
+check(host.engines["reader"] and host.message()["styleSkip"] == [[{"type": "domain", "value": "example.com"}]],
+      "fixes: @reader on hands a styled site to the reader")
+config.set_engine("reader", False)
+host = Index(); host.load()
+check(host.message()["styleSkip"] == [], "fixes: with the reader off, @reader on leaves the style on")
+config.set_engine("reader", "auto")
 from omaweb.host import OVERLAY_STYLES
 check("shinigami-eyes" in OVERLAY_STYLES, "host: add-on styles are overlays")
 config.set_engine("fixes", False)

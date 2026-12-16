@@ -231,18 +231,23 @@ def theme_mode(theme: dict[str, str], fallback: str = "dark") -> str:
     return "light" if mode == "light" else "dark"
 
 
-def palette_less(roles: dict[str, str], mode: str) -> str:
-    """LESS declarations that override the Catppuccin palette for every flavor."""
+def palette_less(roles: dict[str, str], mode: str, chains: dict[str, str] | None = None) -> str:
+    """LESS declarations that override the Catppuccin palette for every flavor,
+    and with ``chains`` (filters.for_roles) its icon filters as well."""
     flavor = "latte" if mode == "light" else "mocha"
-    entries = " ".join(f"@{name}: {roles[name]};" for name in ROLE_NAMES)
-    return (
+
+    def table(name: str, values: dict[str, str]) -> str:
+        entries = " ".join(f"@{role}: {values[role]};" for role in ROLE_NAMES)
+        return (f"@{name}: {{\n"
+                + "".join(f"  @{f}: {{ {entries} }};\n" for f in ("latte", "frappe", "macchiato", "mocha"))
+                + "};\n")
+
+    out = (
         f"@lightFlavor: {flavor};\n"
         f"@darkFlavor: {flavor};\n"
         "@accentColor: mauve;\n"
-        "@catppuccin: {\n"
-        f"  @latte: {{ {entries} }};\n"
-        f"  @frappe: {{ {entries} }};\n"
-        f"  @macchiato: {{ {entries} }};\n"
-        f"  @mocha: {{ {entries} }};\n"
-        "};\n"
+        + table("catppuccin", roles)
     )
+    if chains and all(chains.get(role) for role in ROLE_NAMES):
+        out += table("catppuccin-filters", chains)
+    return out

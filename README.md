@@ -202,9 +202,10 @@ longer story of the family.
 1. **The compiler.** `omaweb apply` downloads Catppuccin's `import.json`
    bundle of [userstyles](https://github.com/catppuccin/userstyles) once
    (into `~/.cache/omarchy/omaweb/bundle/`), compiles every style with
-   `lessc` against the theme's colors, and writes the CSS plus an
-   `index.json` (which style matches which addresses) to
-   `~/.local/share/omaweb/`. The theme-set hook runs this on every switch.
+   `lessc` against the theme's colors and the icon filters made from them
+   (see Colors below), and writes the CSS plus an `index.json` (which style
+   matches which addresses) to `~/.local/share/omaweb/`. The theme-set hook
+   runs this on every switch.
 2. **A native messaging host,** `bin/omaweb-host`, a short Python script the
    browser starts when the extension asks. It sends the index, serves the CSS
    files named in it and nothing else, and tells the extension when a
@@ -233,20 +234,33 @@ longer story of the family.
    theme's hue. If a Dark Reader update renames those functions, the engine
    ships unpatched and `omaweb doctor` says so.
 
+   A few smaller patches ride with it, each hooked into a line or two of
+   Dark Reader and dropped on its own if an update changes them:
+   `light-dark()` written with hex colors, a small SVG logo's colors by hue,
+   a picture held in a variable, and from 1.6.1 two for what Dark Reader
+   left as written: a gradient clipped to the letters (`background-clip:
+   text`) is converted as text, not as a background, and a color written
+   beside a variable in a `background` is converted like any other
+   background color.
+
 5. **Fixes,** from
    [omaweb-fixes](https://github.com/AlxWolfenstein97/omaweb-fixes), kept
    apart so a new fix is data, not a new release of this plugin. The weekly
    refresh downloads the repository's `fixes/` folder (a conditional request,
    so a quiet week costs one small reply) into `~/.local/share/omaweb/fixes/`.
-   A fix is CSS written against `--omaweb-*` role variables; the host serves
-   it after every style with the theme's roles defined in front, and the
+   A fix is CSS written against `--omaweb-*` role variables (and, from 1.6.1,
+   `--omaweb-<role>-filter` for an icon only a filter can recolor); the host
+   serves it after every style with the theme's roles defined in front, and the
    extension adds it on pages a Catppuccin style or the remap paints (the
    remap's fixes ride in its own stylesheet). A fix for reader pages rides
    along with Dark Reader's own fix for that site. A fix that says
    `@remap on` picks its sites for the remap, and `@remap off` keeps the
    remap off them even with the remap `on`. `@styles off` keeps the
    Catppuccin styles off its pages, for a page a style claims but wasn't
-   written for, so the reader paints it.
+   written for, so the reader paints it. `@reader on` (1.6.1) hands its
+   pages to the reader while the reader is on, for a site whose style paints
+   only part of it (Gmail's leaves an opened mail white); with the reader off,
+   the style stays.
 
 6. **The remap,** in the extension. On a page no style covers whose site a
    fix picks (`@remap on`), or on every such page with the remap `on`, once the
@@ -354,6 +368,17 @@ shades Omarchy lacks are blends kept within a recorded error. Mauve is the
 theme accent on purpose, so your accent shows wherever a Catppuccin style
 uses its own.
 
+Some icons are pictures, which a style can only recolor with a CSS filter.
+Catppuccin's library carries one filter per color, for its own four flavors
+only, so until 1.6.1 such icons kept Catppuccin's tints under every theme.
+`lib/omaweb/filters.py` now makes the same kind of filter for each of the
+theme's colors: a role that still has Catppuccin's stock color keeps
+Catppuccin's filter, value for value, and any other color is solved (the
+usual search over the filter's six numbers, seeded by the color, so a theme
+always builds the same CSS; about a second for a new theme, then cached with
+the build). `check.sh` holds the color math against Catppuccin's own filters
+and checks that every filter paints the color it was made for.
+
 ### Security
 
 - **No server, no port, no certificate.** CSS travels over the browser's
@@ -439,10 +464,10 @@ writes `scan.json` and `scan.md` to `~/.local/state/omarchy/omaweb/`, and
 never changes a style on its own.
 
 `check.sh` builds into a temporary folder and never writes a real policy: it
-covers the compiler, the LESS guard, the host protocol (index, chunked CSS,
+covers the compiler, the icon filters, the LESS guard, the host protocol (index, chunked CSS,
 refused paths, live push), the extension pieces (key, id, policy, host
 registration), the 1.0 cleanup, the Dark Reader export, the reader (fixes parsing and
-picking, Dark Reader's site patterns, the accent patch, engine switches,
+picking, Dark Reader's site patterns, the engine patches, engine switches,
 skipped sites), the remap's switches and skipped sites, the fixes (the security checks, refused fixes, role
 variables, styles and reader pages), enable and disable,
 the bundle diff, theme pinning and the state file. CI runs it on every push.
@@ -455,7 +480,7 @@ the bundle diff, theme pinning and the state file. CI runs it on every push.
   the way Stylus does, so Catppuccin's sections behave the same.
 - [Dark Reader](https://github.com/darkreader/darkreader) (MIT): the engine
   and the per-site fixes for everything else. OmaWeb runs them unchanged
-  apart from the accent patch.
+  apart from the accent patch and the few small ones beside it.
 - [Omarchy](https://omarchy.org/): the theme pipeline and hooks.
 - [catppuccin/userstyles#2341](https://github.com/catppuccin/userstyles/pull/2341)
   works on the same YouTube redesign upstream; OmaWeb's fix covers it until

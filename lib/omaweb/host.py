@@ -87,7 +87,8 @@ class Index:
         self.skip = reader.skip_patterns(cfg)
         roles = (data.get("theme") or {}).get("roles") or {}
         mode = (data.get("theme") or {}).get("mode") or "dark"
-        self.roles_css = fixes.roles_css(roles, mode, self.engines["modes"] == "site") if roles else ""
+        chains = (data.get("theme") or {}).get("filters") or {}
+        self.roles_css = fixes.roles_css(roles, mode, self.engines["modes"] == "site", chains) if roles else ""
         self.fixes = fixes.load() if self.engines["fixes"] and roles else []
         root = data.get("cssRoot")
         self.root = Path(root) if root else None
@@ -127,8 +128,11 @@ class Index:
             # The remap writes var(--omaweb-<role>); these define them.
             "rolesCss": self.roles_css,
             # Pages a fix keeps the Catppuccin styles off (@styles off): a
-            # style that claims a page it wasn't written for.
-            "styleSkip": [f["match"] for f in self.fixes if f.get("styles") == "off"],
+            # style that claims a page it wasn't written for. And the pages
+            # a fix hands to the reader (@reader on), while the reader is on:
+            # a style that paints only part of its site.
+            "styleSkip": [f["match"] for f in self.fixes
+                          if f.get("styles") == "off" or (f.get("reader") == "on" and self.engines["reader"])],
         }
 
     def reader_for(self, url: str) -> dict[str, Any]:

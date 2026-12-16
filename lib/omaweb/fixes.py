@@ -19,7 +19,9 @@ remap only), ``reader`` (with Dark Reader's engine) or ``any``. A fix may
 also say ``@remap on`` (the remap paints its pages, where it measured better
 than the reader) or ``@remap off`` (never; the reader does), and
 ``@styles off``: the Catppuccin styles stay off its pages, for a page a style
-claims but wasn't written for.
+claims but wasn't written for. ``@reader on`` hands its pages to the reader
+while the reader is on, for a site whose style paints only part of it; with
+the reader off the style stays.
 """
 
 from __future__ import annotations
@@ -105,6 +107,8 @@ def problems(text: str) -> list[str]:
         found.append(f"bad @remap {info.get('remap')}")
     if info.get("styles", "on") not in ("on", "off"):
         found.append(f"bad @styles {info.get('styles')}")
+    if info.get("reader", "on") != "on":
+        found.append(f"bad @reader {info.get('reader')}")
     for pattern, label in FORBIDDEN:
         if pattern.search(text):
             found.append(f"uses {label}")
@@ -197,6 +201,7 @@ def load() -> list[dict[str, Any]]:
                     "engine": info.get("engine", "styles"), "match": info["match"],
                     "remap": info.get("remap"),
                     "styles": info.get("styles"),
+                    "reader": info.get("reader"),
                     "css": text})
     return out
 
@@ -256,12 +261,14 @@ def opposite(roles: dict[str, str]) -> dict[str, str]:
     return out
 
 
-def roles_css(roles: dict[str, str], mode: str = "dark", twin: bool = True) -> str:
+def roles_css(roles: dict[str, str], mode: str = "dark", twin: bool = True,
+              chains: dict[str, str] | None = None) -> str:
     """The theme's roles as --omaweb-* variables, accent included, and the
     same roles per mode: --omaweb-<mode>-* is the theme itself in its own
     mode and the made-up twin in the other, for fixes that paint a site in
     the mode the site was set to. Without ``twin`` (the user's choice: the
-    theme wins), both are the theme itself."""
+    theme wins), both are the theme itself. ``chains`` (the build's icon
+    filters) adds --omaweb-<role>-filter, for an icon only a filter recolors."""
     flip = opposite(roles) if twin else roles
     own, other = ("light", "dark") if mode == "light" else ("dark", "light")
     sets = {"": roles, f"{own}-": roles, f"{other}-": flip}
@@ -269,6 +276,9 @@ def roles_css(roles: dict[str, str], mode: str = "dark", twin: bool = True) -> s
     for prefix, group in sets.items():
         pairs = {**group, "accent": group.get("mauve", "")}
         parts += [f"--omaweb-{prefix}{k}:{v}" for k, v in sorted(pairs.items()) if v]
+    if chains:
+        pairs = {**chains, "accent": chains.get("mauve", "")}
+        parts += [f"--omaweb-{k}-filter:{v}" for k, v in sorted(pairs.items()) if v]
     return ":root{" + ";".join(parts) + "}\n"
 
 
