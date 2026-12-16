@@ -258,7 +258,7 @@ longer story of the family.
    `@remap on` picks its sites for the remap, and `@remap off` keeps the
    remap off them even with the remap `on`. A site a fix picks gets the
    remap even when its page has fewer plain color variables than the remap
-   asks for (1.7.3): LuCI, OpenWrt's router pages, builds nearly all of its
+   asks for (1.7.3; 1.7.4 looks through see-through layers such as a login dim when it checks the page took the theme): LuCI, OpenWrt's router pages, builds nearly all of its
    colors with `calc()`, and its fix pins those to roles. `@styles off` keeps the
    Catppuccin styles off its pages, for a page a style claims but wasn't
    written for, so the reader paints it. `@reader on` (1.6.1) hands its

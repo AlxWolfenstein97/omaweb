@@ -376,7 +376,11 @@ function remapPage(roles, min, extra) {
           const stop = /gradient/.test(st.backgroundImage)
             && (st.backgroundImage.match(/(rgba?|color|oklch|oklab|hsla?)\([^()]*\)|#[0-9a-f]{3,8}\b/i) || [])[0];
           if (stop && lum(stop) != null) { c = stop; break; }
-          if (lum(st.backgroundColor) != null) { c = st.backgroundColor; break; }
+          // A see-through layer (a modal's dimming backdrop) is a shade over
+          // the page, not its color: look through to what's under it. LuCI's
+          // login puts one over everything.
+          const own = rgba(st.backgroundColor);
+          if (lum(st.backgroundColor) != null && own && own.a >= 0.9) { c = st.backgroundColor; break; }
         }
         if (c !== "") found.push(c || canvasColor());
       }
