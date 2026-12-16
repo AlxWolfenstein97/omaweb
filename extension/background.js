@@ -469,7 +469,14 @@ function remapPage(roles, min, extra) {
   }
   if (out.length < min) return out.length ? -out.length : 0;
   const sheet = globalThis[key] || (globalThis[key] = new CSSStyleSheet());
-  sheet.replaceSync(`${roles}\n:root, :root > body { ${out.join(";")} }\n${extra || ""}`);
+  // What the browser draws itself (an input or select a page leaves
+  // unstyled, scrollbars, checkboxes) follows color-scheme, which the page
+  // set for its own colors: in the theme's mode, or a dark theme keeps white
+  // fields with light text in them (wattpad.com's search box).
+  const baseHex = /--omaweb-base:\s*#([0-9a-f]{6})/i.exec(roles);
+  const scheme = baseHex ? (lum("#" + baseHex[1]) >= 0.5 ? "light" : "dark") : "";
+  sheet.replaceSync(`${roles}\n:root, :root > body { ${out.join(";")} }\n`
+    + (scheme ? `:root { color-scheme: ${scheme} !important }\n` : "") + (extra || ""));
   document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter((x) => x !== sheet), sheet];
   // Did it take? Plenty of sites define color variables but paint the page
   // with fixed colors. If most of the page's background is still off the
