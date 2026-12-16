@@ -664,6 +664,15 @@ function canvasHook(roles) {
   const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
   let table = null;
   let cache = new Map();
+  // Each canvas's paper: what it fills (nearly) its whole area with. The
+  // paper is base and grays run from it to text: on light paper (Google
+  // Docs' pages) black ink is text, on dark paper (omarchy.org's hero on a
+  // dark site theme) white is, so a canvas the page draws dark keeps its
+  // shading under a dark theme and one drawn light is turned over. Until a
+  // canvas fills itself it counts as white paper. A page that repaints its background on a theme
+  // switch moves the paper with it.
+  const paper = new WeakMap();
+  const raw = new WeakMap();
   const set = (next) => {
     cache = new Map();
     table = next && RAMP.every((r) => next[r]) ? {
@@ -674,25 +683,34 @@ function canvasHook(roles) {
     // Let the page draw again with (or without) the new colors.
     try { dispatchEvent(new Event("resize")); } catch (e) { /* not ours to fail */ }
   };
-  const convert = (value) => {
-    if (!table || typeof value !== "string") return value;
-    const hit = cache.get(value);
-    if (hit !== undefined) return hit;
+  const parse = (value) => {
     own.fillStyle.set.call(probe, "#000");
     own.fillStyle.set.call(probe, value);
     const norm = own.fillStyle.get.call(probe);
-    let r, g, b, a = 1, m;
-    if ((m = /^#([0-9a-f]{6})$/i.exec(norm))) [r, g, b] = rgb(norm);
-    else if ((m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(norm))) {
-      [r, g, b] = [+m[1], +m[2], +m[3]]; a = m[4] === undefined ? 1 : +m[4];
-    } else { cache.set(value, value); return value; }
+    let m;
+    if ((m = /^#([0-9a-f]{6})$/i.exec(norm))) return [...rgb(norm), 1];
+    if ((m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(norm))) {
+      return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+    }
+    return null;
+  };
+  const convert = (value, paperL = 1) => {
+    if (!table || typeof value !== "string") return value;
+    const key = paperL.toFixed(2) + value;
+    const hit = cache.get(key);
+    if (hit !== undefined) return hit;
+    const parsed = parse(value);
+    if (!parsed) { cache.set(key, value); return value; }
+    const [r, g, b, a] = parsed;
     const max = Math.max(r, g, b) / 255, min = Math.min(r, g, b) / 255;
     const l = (max + min) / 2, d = max - min;
     const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
     let out;
     if (s < 0.2 || d < 0.08) {
-      // White paper is step 0 (base), black ink the last (text).
-      const at = (1 - l) * (table.ramp.length - 1);
+      // The paper is step 0 (base); the far end from it (black on light
+      // paper, white on dark) the last (text).
+      const t = paperL >= 0.5 ? (paperL - l) / paperL : (l - paperL) / (1 - paperL);
+      const at = Math.max(0, Math.min(1, t)) * (table.ramp.length - 1);
       const i = Math.min(table.ramp.length - 2, Math.floor(at));
       out = mix(table.ramp[i], table.ramp[i + 1], at - i);
     } else {
@@ -700,21 +718,48 @@ function canvasHook(roles) {
       let h = max === R ? ((G - B) / d) % 6 : max === G ? (B - R) / d + 2 : (R - G) / d + 4;
       h = (h * 60 + 360) % 360;
       const role = table.role(roleFor(h));
-      if (!role) { cache.set(value, value); return value; }
+      if (!role) { cache.set(key, value); return value; }
       // Highlighter yellows and pale fills are tints of the page.
       out = l > 0.75 ? mix(role, table.base, Math.min(0.85, (l - 0.75) / 0.25 * 0.85)) : role;
     }
     const result = a >= 1 ? `rgb(${out.join(", ")})` : `rgba(${out.join(", ")}, ${a})`;
     if (cache.size > 2000) cache.clear();
-    cache.set(value, result);
+    cache.set(key, result);
     return result;
   };
+  const paperOf = (ctx) => (ctx.canvas && paper.get(ctx.canvas)) ?? 1;
   for (const name of props) {
     Object.defineProperty(P, name, {
       configurable: true, enumerable: own[name].enumerable,
       get() { return own[name].get.call(this); },
-      set(value) { own[name].set.call(this, convert(value)); },
+      set(value) {
+        let mine = raw.get(this);
+        if (!mine) raw.set(this, mine = {});
+        mine[name] = value;
+        own[name].set.call(this, convert(value, paperOf(this)));
+      },
     });
+  }
+  // A fill over (nearly) the whole canvas is its paper: note whether it's
+  // dark, and if that changed, convert the fill again before it's drawn.
+  const fillRect = P.fillRect;
+  if (fillRect) {
+    P.fillRect = function (x, y, w, h) {
+      const c = this.canvas, mine = raw.get(this);
+      if (table && c && mine && typeof mine.fillStyle === "string"
+        && Math.abs(w * h) >= 0.9 * c.width * c.height) {
+        const parsed = parse(mine.fillStyle);
+        if (parsed && parsed[3] >= 0.9) {
+          const [r, g, b] = parsed;
+          const L = Math.round((Math.max(r, g, b) + Math.min(r, g, b)) / 510 * 100) / 100;
+          if (L !== paperOf(this)) {
+            paper.set(c, L);
+            own.fillStyle.set.call(this, convert(mine.fillStyle, L));
+          }
+        }
+      }
+      return fillRect.call(this, x, y, w, h);
+    };
   }
   globalThis.__omawebCanvas = {set};
   set(roles);

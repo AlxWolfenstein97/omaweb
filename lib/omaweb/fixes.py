@@ -24,8 +24,10 @@ while the reader is on, for a site whose style paints only part of it; with
 the reader off the style stays. ``@canvas on`` (reader fixes) recolors what
 the page draws on 2D canvases as it draws it, for an editor that paints its
 page that way (Google Docs): grays by lightness between the theme's base and
-text, colors by hue to their role, pictures as they are; Dark Reader's own
-inversion of those canvases is dropped there.
+text, measured from each canvas's paper (what it fills its whole area with,
+light or dark, so omarchy.org's hero follows its own theme picker), colors by
+hue to their role, pictures as they are; Dark Reader's own inversion of those
+canvases is dropped there.
 """
 
 from __future__ import annotations

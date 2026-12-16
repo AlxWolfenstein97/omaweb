@@ -33,6 +33,7 @@ for (const name of ["fillStyle", "strokeStyle", "shadowColor"]) {
     set(v) { if (typeof v !== "string") { this["_" + name] = v; return; } const n = norm(v); if (n) this["_" + name] = n; },
   });
 }
+Ctx.prototype.fillRect = function () { this.drawn = this._fillStyle; };
 globalThis.CanvasRenderingContext2D = Ctx;
 globalThis.document = {createElement: () => ({getContext: () => new Ctx()})};
 globalThis.dispatchEvent = () => true;
@@ -73,6 +74,26 @@ is("gradients pass through", ctx.fillStyle, grad);
 ctx.fillStyle = "#808080";
 const mid = hex(ctx.fillStyle.startsWith("#") ? "rgb(" + ctx.fillStyle.slice(1).match(/../g).map((h) => parseInt(h, 16)).join(",") + ")" : ctx.fillStyle);
 is("a middle gray lands mid-ramp", [roles.overlay0, roles.overlay1].includes(mid) || mid > roles.surface2 && mid < roles.subtext0, true);
+// Paper: a fill over the whole canvas decides which way grays run.
+const sheet = new Ctx();
+sheet.canvas = {width: 100, height: 100};
+sheet.fillStyle = "#1e1e2e";
+sheet.fillRect(0, 0, 100, 100);
+is("dark paper is base", sheet.drawn, roles.base);
+sheet.fillStyle = "#ffffff";
+is("white on dark paper is text", sheet.fillStyle, roles.text);
+sheet.fillStyle = "#cc0000";
+is("colors keep their role on dark paper", sheet.fillStyle, roles.red);
+sheet.fillStyle = "#ffffff";
+sheet.fillRect(0, 0, 50, 50);
+is("a small fill doesn't move the paper", sheet.drawn, roles.text);
+sheet.fillStyle = "#eff1f5";
+sheet.fillRect(0, 0, 100, 100);
+is("repainted light (a site theme switch): the paper follows", sheet.drawn, roles.base);
+sheet.fillStyle = "#4c4f69";
+const ink = hex(sheet.fillStyle.startsWith("#") ? "rgb(" + sheet.fillStyle.slice(1).match(/../g).map((h) => parseInt(h, 16)).join(",") + ")" : sheet.fillStyle);
+const lum = (h) => { const n = parseInt(h.slice(1), 16); return (n >> 16) + ((n >> 8) & 255) + (n & 255); };
+is("dark ink on that light paper is light on the theme", lum(ink) > lum(roles.surface2), true);
 is("second call updates, not re-hooks", canvasHook(null), true);
 ctx.fillStyle = "#ffffff";
 is("off: colors pass through", ctx.fillStyle, "#ffffff");

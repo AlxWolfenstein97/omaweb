@@ -272,7 +272,10 @@ longer story of the family.
    written for, so the reader paints it. `@reader on` (1.6.1) hands its
    pages to the reader while the reader is on, for a site whose style paints
    only part of it (Gmail's leaves an opened mail white); with the reader off,
-   the style stays.
+   the style stays. `@canvas on` (1.7.0) recolors what a page draws on 2D canvases as
+   it draws it (Google Docs' pages): the canvas's paper on base, whether the
+   page draws it light or dark (1.7.11), grays from there to text, colors to
+   their role.
 
 6. **The remap,** in the extension. On a page no style covers whose site a
    fix picks (`@remap on`), or on every such page with the remap `on`, once the
