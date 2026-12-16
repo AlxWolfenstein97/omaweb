@@ -225,7 +225,11 @@ longer story of the family.
    license. On a page no style covers, the extension runs it with the
    theme's colors and the site's fix, which the host picks the way Dark
    Reader does. A new engine version goes out as a new extension build
-   (1.2.0.1, 1.2.0.2, ...), so the browser updates it on its own.
+   (1.2.0.1, 1.2.0.2, ...), so the browser updates it on its own. On a
+   single-page app's in-app navigation (opening a mail in Outlook), a page
+   already painted with the same theme and fix is left as it is (1.7.5):
+   restarting the reader would rebuild all its stylesheets and show the
+   site's own colors for a second or two.
 
    **The accent patch.** Dark Reader only takes a background and a text
    color. While packing, OmaWeb wraps Dark Reader's three color functions

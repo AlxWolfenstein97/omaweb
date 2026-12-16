@@ -221,7 +221,15 @@ function readerOn(theme, fix) {
       });
     }));
   }
+  // Already on with this theme and fix: leave it. The worker forgets what
+  // it painted when Chrome puts it to sleep, and then asks again on the next
+  // in-app navigation; enable() would tear down and rebuild every stylesheet
+  // it made, and the page shows its own colors meanwhile (Outlook went light
+  // for two seconds on opening a mail).
+  const asked = JSON.stringify([theme, fix || null]);
+  if (globalThis.__omawebReaderKey === asked && DR.isEnabled()) return true;
   DR.enable(theme, fix || undefined);
+  globalThis.__omawebReaderKey = asked;
   // Big colored bands, on a dark theme. Dark Reader darkens a site's brand
   // surfaces (gov.uk's blue band, PayPal's hero, TechCrunch's green) but
   // keeps their hue at full strength, and the accent patch can't tell a
@@ -321,6 +329,7 @@ function readerOn(theme, fix) {
 
 function readerOff() {
   if (globalThis.DarkReader && globalThis.DarkReader.isEnabled()) globalThis.DarkReader.disable();
+  globalThis.__omawebReaderKey = null;
   const bands = globalThis.__omawebBands;
   if (bands) {
     bands.observer.disconnect();

@@ -293,6 +293,10 @@ if shutil.which("node"):
                           capture_output=True, text=True)
     check(hook.returncode == 0, "canvas hook: paper on base, ink on text, colors by role ("
           + str(hook.stdout.count("ok  ")) + " checks)")
+    again = subprocess.run(["node", "tests/reader-repeat.mjs", "extension/background.js"],
+                           capture_output=True, text=True)
+    check(again.returncode == 0, "reader: the same theme and fix again leaves it as is ("
+          + str(again.stdout.count("ok  ")) + " checks)")
     probe = r"""
 const tryModifyBgColor = (c) => "BG<" + c + ">", tryModifyTextColor = (c) => "TX<" + c + ">";
 const parseColorWithCache = (c) => {
