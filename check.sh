@@ -281,6 +281,9 @@ check(ok and reader.LITERAL_HOOK in lit and reader.LITERAL_FIRST[1] in lit
       "reader: colors beside a variable in a background are converted")
 check(reader.LITERAL_FIRST[1] not in reader.patch_script(sample + reader.LITERAL_FIRST[0] + "\n")[0],
       "reader: the rgb()-first hook needs the literal hook")
+svgp, ok = reader.patch_script(sample + reader.SVG_ANCHOR + "\n")
+check(ok and svgp.count("const __omawebView") == 1 and "+ __omawebView}" in svgp,
+      "reader: SVG sprite views (url#view) keep their fragment")
 import shutil, subprocess
 if shutil.which("node"):
     probe = r"""

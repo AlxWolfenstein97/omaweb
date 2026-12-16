@@ -374,14 +374,24 @@ PATCH_HELPER = r"""
 # hue, as the accent patch does for colored text; grays, black and white keep
 # theirs, and Dark Reader's own handling (inverting dark pictures) still runs
 # for anything this leaves alone. Optional, like LIGHT_DARK.
+#
+# A picture addressed with a #fragment is one view of an SVG sprite sheet
+# (mega.nz draws every file icon from one sheet with <view> entries). A copy
+# made from the fetched file has lost that fragment and shows the whole sheet
+# in the icon's box, so the recolored copy carries it on, and Dark Reader's
+# own copies are not made for such pictures: they keep their address.
 SVG_ANCHOR = """                    if (imageDetails) {
                         const bgImageValue = getBgImageValue("""
 
-SVG_HOOK = """                    if (imageDetails && !imageDetails.isDark) {
+SVG_HOOK = """                    const __omawebView = !url.startsWith("data:") && url.includes("#") ? url.slice(url.indexOf("#")) : "";
+                    if (imageDetails && !imageDetails.isDark) {
                         const __omawebSvgURL = __omawebSvgLogo(imageDetails, theme);
                         if (__omawebSvgURL) {
-                            return `url("${(await tryConvertDataURLToBlobURL(__omawebSvgURL)) || __omawebSvgURL}")`;
+                            return `url("${((await tryConvertDataURLToBlobURL(__omawebSvgURL)) || __omawebSvgURL) + __omawebView}")`;
                         }
+                    }
+                    if (__omawebView) {
+                        return `url("${url}")`;
                     }
 """
 
