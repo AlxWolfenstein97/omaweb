@@ -276,18 +276,25 @@ function readerOn(theme, fix) {
     // directly, the rest (oklab(), oklch(), color(): Tailwind 4 writes these,
     // mdpi.com's blue hero) through a one-pixel canvas.
     const pixel = document.createElement("canvas").getContext("2d", {willReadFrequently: true});
-    const color = (v) => {
-      if (!v || v === "transparent" || v === "rgba(0, 0, 0, 0)") return null;
+    // With its alpha: [r, g, b, a], all 0-1.
+    const rgba = (v) => {
+      if (!v || v === "transparent") return [0, 0, 0, 0];
       const m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(v);
-      if (m) return m[4] !== undefined && +m[4] < 0.5 ? null : [+m[1] / 255, +m[2] / 255, +m[3] / 255];
+      if (m) return [+m[1] / 255, +m[2] / 255, +m[3] / 255, m[4] === undefined ? 1 : +m[4]];
       if (!pixel) return null;
       pixel.clearRect(0, 0, 1, 1);
       pixel.fillStyle = "#0000";
       pixel.fillStyle = v;
       pixel.fillRect(0, 0, 1, 1);
       const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
-      return a < 128 ? null : [r / 255, g / 255, b / 255];
+      return a ? [r / a, g / a, b / a, a / 255] : [0, 0, 0, 0];
     };
+    const color = (v) => {
+      const c = rgba(v);
+      return !c || c[3] < 0.5 ? null : c.slice(0, 3);
+    };
+    const STOP = /(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi;
+    const chromaOf = (x) => Math.max(...x) - Math.min(...x);
     const sheet = new CSSStyleSheet();
     const rules = new Set();
     const scan = () => {
@@ -296,7 +303,34 @@ function readerOn(theme, fix) {
       const wide = innerWidth * 0.5;
       for (const el of document.body.getElementsByTagName("*")) {
         if (el.offsetWidth < wide || el.offsetHeight < 120 || el.hasAttribute("data-omaweb-band")) continue;
-        const c = color(getComputedStyle(el).backgroundColor);
+        const st = getComputedStyle(el);
+        let c = color(st.backgroundColor);
+        // A band drawn as a gradient and nothing under it (linuxmint.com's
+        // green hero): every stop solid and strongly colored, it's a band in
+        // the first stop's color. A fade (a stop see-through) and anything
+        // with a picture in it aren't bands.
+        const drawn = !c && st.backgroundImage !== "none" && !/url\(/.test(st.backgroundImage)
+          ? (st.backgroundImage.match(STOP) || []).map(rgba) : [];
+        if (drawn.length >= 2 && drawn.every((x) => x && x[3] >= 0.5)) {
+          const strongest = drawn.reduce((a, x) => chromaOf(x.slice(0, 3)) > chromaOf(a.slice(0, 3)) ? x : a);
+          if (chromaOf(strongest.slice(0, 3)) >= 0.2) c = strongest.slice(0, 3);
+        }
+        // A light fade the reader left light (wix.com's white veil over its
+        // headline, its colors set where Dark Reader doesn't look): every
+        // stop a pale gray, some of it solid. Its stops become base, each as
+        // see-through as it was.
+        if (!c && drawn.length >= 2 && drawn.every((x) => x && (x[3] === 0 || (chromaOf(x.slice(0, 3)) < 0.1 && Math.min(...x.slice(0, 3)) > 0.85)))
+          && drawn.some((x) => x[3] >= 0.5)) {
+          const veil = st.backgroundImage.replace(STOP, (stop) => {
+            const x = rgba(stop);
+            return `rgba(${base.join(", ")}, ${x ? x[3] : 0})`;
+          });
+          el.setAttribute("data-omaweb-band", "fade");
+          el.setAttribute("data-omaweb-band-was", JSON.stringify(["background-color", "background-image"]
+            .map((k) => [k, el.style.getPropertyValue(k), el.style.getPropertyPriority(k)])));
+          el.style.setProperty("background-image", veil, "important");
+          continue;
+        }
         if (!c) continue;
         const [r, g, b] = c;
         const max = Math.max(r, g, b), min = Math.min(r, g, b), chroma = max - min;
@@ -307,7 +341,7 @@ function readerOn(theme, fix) {
         const hex = base.map((v, i) => Math.round(v + (role[i] - v) * 0.15).toString(16).padStart(2, "0")).join("");
         el.setAttribute("data-omaweb-band", hex);
         // A gradient goes with the color; a picture stays.
-        const image = getComputedStyle(el).backgroundImage;
+        const image = st.backgroundImage;
         const flat = image !== "none" && !/url\(/.test(image);
         if (flat) el.setAttribute("data-omaweb-band-flat", "");
         // Also inline: an !important color in a cascade layer (Tailwind 4's

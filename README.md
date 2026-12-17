@@ -236,6 +236,11 @@ longer story of the family.
    checks afresh. A site that asks Dark Reader to stay away
    (`<meta name="darkreader-lock">`, as Spamhaus does) gets neither the
    reader nor the band and picture touches OmaWeb lays over it (1.7.14).
+   On a dark theme, a big strongly colored band the reader only darkened (a
+   brand-blue hero) gets the theme's tint for that hue, as Catppuccin's
+   styles tint large surfaces; one drawn as a gradient does too (1.7.15),
+   and a pale fade the reader left light (a white veil over a headline)
+   fades into the theme's base instead.
 
    **The accent patch.** Dark Reader only takes a background and a text
    color. While packing, OmaWeb wraps Dark Reader's three color functions
