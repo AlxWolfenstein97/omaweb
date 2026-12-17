@@ -257,7 +257,7 @@ longer story of the family.
    fades into the theme's base instead. Below a short page, the window
    is filled in the body's color, as browsers do when a page leaves
    `<html>` uncolored, rather than the reader's base: a site in its own
-   dark mode (GitLab's 404) no longer ends in a seam halfway down (1.7.16).
+   dark mode (GitLab's 404) no longer ends in a seam halfway down (1.7.17).
 
    **The accent patch.** Dark Reader only takes a background and a text
    color. While packing, OmaWeb wraps Dark Reader's three color functions

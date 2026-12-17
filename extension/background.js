@@ -236,15 +236,19 @@ function readerOn(theme, fix) {
   // the canvas. Dark Reader gives <html> the theme's base, so on a short page
   // whose body maps to another shade (GitLab's own dark mode, near-black, to
   // crust) the body ends halfway down and base fills the rest, a seam the site
-  // never had. Where <html> still shows the reader's plain base, it gets the
-  // body's color instead. readerOff undoes it (both run in the page, so
-  // each carries its own copy of what it needs).
+  // never had. Where <html> still shows the reader's plain base, it's made
+  // see-through again and the browser fills the window from the body. Inline
+  // and !important, as only that outranks the reader's rule (it sits in a
+  // cascade layer); a stylesheet would also be read and recolored by the
+  // reader. readerOff undoes it (both run in the page, so each carries its
+  // own copy of what it needs).
   function matchCanvas(theme) {
+    const root = document.documentElement;
     const old = globalThis.__omawebCanvas;
     if (old) {
       old.observer.disconnect();
       old.timers.forEach(clearTimeout);
-      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== old.sheet);
+      old.restore();
       globalThis.__omawebCanvas = null;
     }
     const plain = theme.mode === 1 ? theme.darkSchemeBackgroundColor : theme.lightSchemeBackgroundColor;
@@ -252,38 +256,47 @@ function readerOn(theme, fix) {
     if (!m) return;
     const n = parseInt(m[1], 16);
     const base = `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
-    const sheet = new CSSStyleSheet();
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    let rule = "";
+    let was = null; // the page's own inline background-color on <html>, while ours is set
+    const restore = () => {
+      if (!was) return;
+      if (was[0]) root.style.setProperty("background-color", was[0], was[1]);
+      else root.style.removeProperty("background-color");
+      was = null;
+    };
+    let observer = null;
     const sync = () => {
       const body = document.body;
       if (!body) return;
-      // Read <html> as the reader left it, without this rule.
-      if (rule) sheet.replaceSync("");
-      const own = getComputedStyle(document.documentElement).backgroundColor;
+      // Read <html> as the reader left it, without ours.
+      restore();
+      const own = getComputedStyle(root).backgroundColor;
       const want = getComputedStyle(body).backgroundColor;
-      const solid = /^rgb\(/.test(want);
       // A narrow body (a centered column) on a page that colors <html>
       // itself keeps its sides: only a body as wide as the window is the page.
-      const wide = body.offsetWidth >= document.documentElement.clientWidth * 0.9;
-      rule = own === base && solid && wide && want !== base ? `html{background-color:${want}!important}` : "";
-      if (rule) sheet.replaceSync(rule);
+      const wide = body.offsetWidth >= root.clientWidth * 0.9;
+      if (own === base && /^rgb\(/.test(want) && wide && want !== base) {
+        was = [root.style.getPropertyValue("background-color"), root.style.getPropertyPriority("background-color")];
+        root.style.setProperty("background-color", "transparent", "important");
+      }
+      // Our own writes aren't news.
+      if (observer) observer.takeRecords();
     };
     // The reader paints over a moment, and pages switch their own themes by
     // a class or style on <html> or <body>.
     let queued = false;
-    const observer = new MutationObserver(() => {
+    observer = new MutationObserver(() => {
       if (queued) return;
       queued = true;
       requestAnimationFrame(() => { queued = false; sync(); });
     });
-    observer.observe(document.documentElement, {attributes: true, attributeFilter: ["class", "style"], childList: true});
-    if (document.body) observer.observe(document.body, {attributes: true, attributeFilter: ["class", "style"]});
+    const watch = {attributes: true, attributeFilter: ["class", "style"]};
+    observer.observe(root, watch);
+    if (document.body) observer.observe(document.body, watch);
     const timers = [0, 500, 2000, 5000].map((t) => setTimeout(() => {
-      if (document.body) observer.observe(document.body, {attributes: true, attributeFilter: ["class", "style"]});
+      if (document.body) observer.observe(document.body, watch);
       sync();
     }, t));
-    globalThis.__omawebCanvas = {sheet, observer, timers};
+    globalThis.__omawebCanvas = {observer, timers, restore};
   }
   const asked = JSON.stringify([theme, fix || null]);
   if (globalThis.__omawebReaderKey === asked && DR.isEnabled()) return true;
@@ -486,7 +499,7 @@ function readerOff() {
   if (canvas) {
     canvas.observer.disconnect();
     canvas.timers.forEach(clearTimeout);
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== canvas.sheet);
+    canvas.restore();
     globalThis.__omawebCanvas = null;
   }
   const bands = globalThis.__omawebBands;

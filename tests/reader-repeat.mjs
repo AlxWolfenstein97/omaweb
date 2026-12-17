@@ -26,21 +26,28 @@ globalThis.DarkReader = {
 };
 globalThis.__omawebFetch = true;
 let locked = false;
-// A page: <html> painted by the reader (htmlBg), a body (bodyBg, bodyWidth),
-// and the rule matchCanvas adopts on top, read back as <html>'s color.
+// A page: <html> painted by the reader (htmlBg) unless its inline style says
+// otherwise, and a body (bodyBg, bodyWidth). What fills the window is
+// <html>'s color, or the body's when <html> is see-through, as in a browser.
 const page = {htmlBg: "rgb(30, 30, 46)", bodyBg: "rgb(16, 16, 25)", bodyWidth: 1000};
-const html = {clientWidth: 1000}, body = {get offsetWidth() { return page.bodyWidth; }};
-class Sheet { constructor() { this.text = ""; } replaceSync(t) { this.text = t; } }
-globalThis.CSSStyleSheet = Sheet;
+const inline = new Map();
+const html = {clientWidth: 1000, style: {
+  setProperty: (k, v, pri = "") => inline.set(k, [v, pri]),
+  removeProperty: (k) => inline.delete(k),
+  getPropertyValue: (k) => (inline.get(k) || [""])[0],
+  getPropertyPriority: (k) => (inline.get(k) || ["", ""])[1],
+}};
+const body = {get offsetWidth() { return page.bodyWidth; }};
 globalThis.document = {adoptedStyleSheets: [], querySelectorAll: () => [], documentElement: html, body,
   querySelector: (q) => locked && /darkreader-lock/.test(q) ? {} : null};
 globalThis.getComputedStyle = (el) => {
   if (el === body) return {backgroundColor: page.bodyBg};
-  const ours = document.adoptedStyleSheets.map((x) => /background-color:([^!]+)!/.exec(x.text)).find(Boolean);
-  return {backgroundColor: ours ? ours[1] : page.htmlBg};
+  const mine = inline.get("background-color");
+  // Only an !important inline color outranks the reader's layered rule.
+  return {backgroundColor: mine && mine[1] === "important" ? (mine[0] === "transparent" ? "rgba(0, 0, 0, 0)" : mine[0]) : page.htmlBg};
 };
 let observed = 0;
-globalThis.MutationObserver = class { constructor(cb) { this.cb = cb; } observe() { observed++; } disconnect() {} };
+globalThis.MutationObserver = class { constructor(cb) { this.cb = cb; } observe() { observed++; } disconnect() {} takeRecords() { return []; } };
 globalThis.requestAnimationFrame = (f) => f();
 const later = [];
 globalThis.setTimeout = (f) => { later.push(f); return later.length; };
@@ -77,7 +84,7 @@ locked = false;
 readerOff();
 // The canvas below the body.
 const dark = {mode: 1, darkSchemeBackgroundColor: "#1e1e2e", lightSchemeBackgroundColor: "#eff1f5"};
-const htmlColor = () => getComputedStyle(html).backgroundColor;
+const htmlColor = () => { const c = getComputedStyle(html).backgroundColor; return c === "rgba(0, 0, 0, 0)" ? page.bodyBg : c; };
 readerOn(dark, null); settle();
 is("a body in another shade: <html> takes the body's color", htmlColor(), "rgb(16, 16, 25)");
 readerOff();
@@ -99,4 +106,9 @@ readerOn({mode: 0, darkSchemeBackgroundColor: "#181a1b", lightSchemeBackgroundCo
 is("a light theme reads its own base", htmlColor(), "rgb(16, 16, 25)");
 readerOff();
 is("and off undoes it", htmlColor(), "rgb(30, 30, 46)");
+html.style.setProperty("background-color", "rgb(1, 2, 3)");
+readerOn({...dark, brightness: 96}, null); settle();
+is("a page's own inline color on <html>: covered while on", htmlColor(), "rgb(16, 16, 25)");
+readerOff();
+is("and given back after", html.style.getPropertyValue("background-color") + "/" + html.style.getPropertyPriority("background-color"), "rgb(1, 2, 3)/");
 process.exit(fail);
