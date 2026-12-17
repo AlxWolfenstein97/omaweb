@@ -182,6 +182,20 @@ touched.
 - **Sites with their own dark mode** get a light touch from the reader:
   Dark Reader's extension can leave those alone, but its engine can't tell.
   `omaweb darkreader unthemed <site>` leaves one as the site made it.
+- **Sites with their own theme switch** (Light, Dark, or follow the
+  device): set them to follow the device or system. They then match your
+  desktop's light or dark, and OmaWeb paints that in your colors. Forced
+  the other way, a site can't always be won back: a page forced dark
+  under a light theme counts as the site's own design and stays dark.
+  Checked on both sides: YouTube (Appearance, in the account menu) looks
+  right whatever it's set to, as its Catppuccin style covers both modes;
+  Google Search (Search settings, Other settings, Dark theme: device
+  default) left dark blocks on light themes when set to On; GitHub
+  (Settings, Appearance, Sync with system), ChatGPT (Settings,
+  Appearance, System), Wikipedia (Appearance, Automatic), Modrinth
+  (Settings, Sync with system) and regex101 (Settings, Site theme,
+  System) all follow the desktop that way. omarchy.org is left to its own
+  theme picker (press T).
 - **If pages stay plain after installing,** restart the browser and run
   `omaweb doctor`: it checks every piece and says what's missing.
 
