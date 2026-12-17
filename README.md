@@ -233,7 +233,9 @@ longer story of the family.
    site's own colors for a second or two.
    Likewise a style that claimed a page but painted nothing on it isn't
    tried again on that page's in-app navigations (1.7.6); a new page load
-   checks afresh.
+   checks afresh. A site that asks Dark Reader to stay away
+   (`<meta name="darkreader-lock">`, as Spamhaus does) gets neither the
+   reader nor the band and picture touches OmaWeb lays over it (1.7.14).
 
    **The accent patch.** Dark Reader only takes a background and a text
    color. While packing, OmaWeb wraps Dark Reader's three color functions

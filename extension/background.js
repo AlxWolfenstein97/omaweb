@@ -226,6 +226,11 @@ function readerOn(theme, fix) {
   // in-app navigation; enable() would tear down and rebuild every stylesheet
   // it made, and the page shows its own colors meanwhile (Outlook went light
   // for two seconds on opening a mail).
+  // A site that asks Dark Reader to stay away (<meta name="darkreader-lock">,
+  // as Spamhaus does) gets no reader, and so none of what OmaWeb lays over
+  // the reader either: a band tinted dark on a page left light is worse
+  // than either.
+  if (document.querySelector('meta[name="darkreader-lock"]')) return false;
   const asked = JSON.stringify([theme, fix || null]);
   if (globalThis.__omawebReaderKey === asked && DR.isEnabled()) return true;
   DR.enable(theme, fix || undefined);

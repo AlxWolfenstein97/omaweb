@@ -1,7 +1,8 @@
 // readerOn / readerOff (extension/background.js) with a stand-in Dark Reader:
 // asked again for the same theme and fix, the reader is left as it is
 // (enable() would rebuild every stylesheet, and the page flashes its own
-// colors meanwhile); a new theme or fix, or on after off, applies again.
+// colors meanwhile); a new theme or fix, or on after off, applies again; a
+// page with <meta name="darkreader-lock"> gets none of it.
 //   node tests/reader-repeat.mjs extension/background.js
 import {readFileSync} from "node:fs";
 
@@ -23,7 +24,8 @@ globalThis.DarkReader = {
   isEnabled: () => enabled,
 };
 globalThis.__omawebFetch = true;
-globalThis.document = {adoptedStyleSheets: [], querySelectorAll: () => []};
+let locked = false;
+globalThis.document = {adoptedStyleSheets: [], querySelectorAll: () => [], querySelector: (q) => locked && /darkreader-lock/.test(q) ? {} : null};
 globalThis.removeEventListener = () => {};
 const {readerOn, readerOff} = new Function(grab("readerOn") + grab("readerOff") + "return {readerOn, readerOff};")();
 let fail = 0;
@@ -47,4 +49,8 @@ is("on again after off applies", enables, 4);
 enabled = false;
 readerOn({...theme, brightness: 90}, {css: "b{}"});
 is("turned off behind its back: applies", enables, 5);
+readerOff();
+locked = true;
+is("a page that locks Dark Reader out: no reader", readerOn(theme, fix), false);
+is("and nothing enabled", enables, 5);
 process.exit(fail);
