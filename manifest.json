@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.alxwolfenstein97.omaweb",
   "name": "OmaWeb",
-  "version": "1.7.15",
+  "version": "1.7.16",
   "author": "AlxWolfenstein97",
   "license": "MIT",
   "description": "Websites in your Omarchy theme's colors: Catppuccin's styles where a site has one, the site's own color variables pointed at your theme where it's built on them, and Dark Reader's engine in the same colors everywhere else, with per-site fixes that update themselves. Switch themes and open tabs follow.",

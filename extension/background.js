@@ -231,10 +231,65 @@ function readerOn(theme, fix) {
   // the reader either: a band tinted dark on a page left light is worse
   // than either.
   if (document.querySelector('meta[name="darkreader-lock"]')) return false;
+  // The page below the body. A page that gives <html> no color is painted
+  // in its body's color to the bottom of the window: that's how browsers fill
+  // the canvas. Dark Reader gives <html> the theme's base, so on a short page
+  // whose body maps to another shade (GitLab's own dark mode, near-black, to
+  // crust) the body ends halfway down and base fills the rest, a seam the site
+  // never had. Where <html> still shows the reader's plain base, it gets the
+  // body's color instead. readerOff undoes it (both run in the page, so
+  // each carries its own copy of what it needs).
+  function matchCanvas(theme) {
+    const old = globalThis.__omawebCanvas;
+    if (old) {
+      old.observer.disconnect();
+      old.timers.forEach(clearTimeout);
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== old.sheet);
+      globalThis.__omawebCanvas = null;
+    }
+    const plain = theme.mode === 1 ? theme.darkSchemeBackgroundColor : theme.lightSchemeBackgroundColor;
+    const m = /^#?([0-9a-f]{6})$/i.exec(plain || "");
+    if (!m) return;
+    const n = parseInt(m[1], 16);
+    const base = `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
+    const sheet = new CSSStyleSheet();
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    let rule = "";
+    const sync = () => {
+      const body = document.body;
+      if (!body) return;
+      // Read <html> as the reader left it, without this rule.
+      if (rule) sheet.replaceSync("");
+      const own = getComputedStyle(document.documentElement).backgroundColor;
+      const want = getComputedStyle(body).backgroundColor;
+      const solid = /^rgb\(/.test(want);
+      // A narrow body (a centered column) on a page that colors <html>
+      // itself keeps its sides: only a body as wide as the window is the page.
+      const wide = body.offsetWidth >= document.documentElement.clientWidth * 0.9;
+      rule = own === base && solid && wide && want !== base ? `html{background-color:${want}!important}` : "";
+      if (rule) sheet.replaceSync(rule);
+    };
+    // The reader paints over a moment, and pages switch their own themes by
+    // a class or style on <html> or <body>.
+    let queued = false;
+    const observer = new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; sync(); });
+    });
+    observer.observe(document.documentElement, {attributes: true, attributeFilter: ["class", "style"], childList: true});
+    if (document.body) observer.observe(document.body, {attributes: true, attributeFilter: ["class", "style"]});
+    const timers = [0, 500, 2000, 5000].map((t) => setTimeout(() => {
+      if (document.body) observer.observe(document.body, {attributes: true, attributeFilter: ["class", "style"]});
+      sync();
+    }, t));
+    globalThis.__omawebCanvas = {sheet, observer, timers};
+  }
   const asked = JSON.stringify([theme, fix || null]);
   if (globalThis.__omawebReaderKey === asked && DR.isEnabled()) return true;
   DR.enable(theme, fix || undefined);
   globalThis.__omawebReaderKey = asked;
+  matchCanvas(theme);
   // Big colored bands, on a dark theme. Dark Reader darkens a site's brand
   // surfaces (gov.uk's blue band, PayPal's hero, TechCrunch's green) but
   // keeps their hue at full strength, and the accent patch can't tell a
@@ -427,6 +482,13 @@ function readerOn(theme, fix) {
 function readerOff() {
   if (globalThis.DarkReader && globalThis.DarkReader.isEnabled()) globalThis.DarkReader.disable();
   globalThis.__omawebReaderKey = null;
+  const canvas = globalThis.__omawebCanvas;
+  if (canvas) {
+    canvas.observer.disconnect();
+    canvas.timers.forEach(clearTimeout);
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== canvas.sheet);
+    globalThis.__omawebCanvas = null;
+  }
   const bands = globalThis.__omawebBands;
   if (bands) {
     bands.observer.disconnect();

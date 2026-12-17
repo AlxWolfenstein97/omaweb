@@ -254,7 +254,10 @@ longer story of the family.
    brand-blue hero) gets the theme's tint for that hue, as Catppuccin's
    styles tint large surfaces; one drawn as a gradient does too (1.7.15),
    and a pale fade the reader left light (a white veil over a headline)
-   fades into the theme's base instead.
+   fades into the theme's base instead. Below a short page, the window
+   is filled in the body's color, as browsers do when a page leaves
+   `<html>` uncolored, rather than the reader's base: a site in its own
+   dark mode (GitLab's 404) no longer ends in a seam halfway down (1.7.16).
 
    **The accent patch.** Dark Reader only takes a background and a text
    color. While packing, OmaWeb wraps Dark Reader's three color functions

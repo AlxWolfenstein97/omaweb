@@ -2,7 +2,8 @@
 // asked again for the same theme and fix, the reader is left as it is
 // (enable() would rebuild every stylesheet, and the page flashes its own
 // colors meanwhile); a new theme or fix, or on after off, applies again; a
-// page with <meta name="darkreader-lock"> gets none of it.
+// page with <meta name="darkreader-lock"> gets none of it; below a body in
+// another shade, <html> takes the body's color.
 //   node tests/reader-repeat.mjs extension/background.js
 import {readFileSync} from "node:fs";
 
@@ -25,7 +26,26 @@ globalThis.DarkReader = {
 };
 globalThis.__omawebFetch = true;
 let locked = false;
-globalThis.document = {adoptedStyleSheets: [], querySelectorAll: () => [], querySelector: (q) => locked && /darkreader-lock/.test(q) ? {} : null};
+// A page: <html> painted by the reader (htmlBg), a body (bodyBg, bodyWidth),
+// and the rule matchCanvas adopts on top, read back as <html>'s color.
+const page = {htmlBg: "rgb(30, 30, 46)", bodyBg: "rgb(16, 16, 25)", bodyWidth: 1000};
+const html = {clientWidth: 1000}, body = {get offsetWidth() { return page.bodyWidth; }};
+class Sheet { constructor() { this.text = ""; } replaceSync(t) { this.text = t; } }
+globalThis.CSSStyleSheet = Sheet;
+globalThis.document = {adoptedStyleSheets: [], querySelectorAll: () => [], documentElement: html, body,
+  querySelector: (q) => locked && /darkreader-lock/.test(q) ? {} : null};
+globalThis.getComputedStyle = (el) => {
+  if (el === body) return {backgroundColor: page.bodyBg};
+  const ours = document.adoptedStyleSheets.map((x) => /background-color:([^!]+)!/.exec(x.text)).find(Boolean);
+  return {backgroundColor: ours ? ours[1] : page.htmlBg};
+};
+let observed = 0;
+globalThis.MutationObserver = class { constructor(cb) { this.cb = cb; } observe() { observed++; } disconnect() {} };
+globalThis.requestAnimationFrame = (f) => f();
+const later = [];
+globalThis.setTimeout = (f) => { later.push(f); return later.length; };
+globalThis.clearTimeout = () => {};
+const settle = () => { while (later.length) later.shift()(); };
 globalThis.removeEventListener = () => {};
 const {readerOn, readerOff} = new Function(grab("readerOn") + grab("readerOff") + "return {readerOn, readerOff};")();
 let fail = 0;
@@ -53,4 +73,30 @@ readerOff();
 locked = true;
 is("a page that locks Dark Reader out: no reader", readerOn(theme, fix), false);
 is("and nothing enabled", enables, 5);
+locked = false;
+readerOff();
+// The canvas below the body.
+const dark = {mode: 1, darkSchemeBackgroundColor: "#1e1e2e", lightSchemeBackgroundColor: "#eff1f5"};
+const htmlColor = () => getComputedStyle(html).backgroundColor;
+readerOn(dark, null); settle();
+is("a body in another shade: <html> takes the body's color", htmlColor(), "rgb(16, 16, 25)");
+readerOff();
+is("off: <html> back to what the reader paints", htmlColor(), "rgb(30, 30, 46)");
+page.bodyBg = "rgba(0, 0, 0, 0)";
+readerOn({...dark, brightness: 99}, null); settle();
+is("a see-through body: <html> left alone", htmlColor(), "rgb(30, 30, 46)");
+readerOff();
+page.bodyBg = "rgb(16, 16, 25)"; page.htmlBg = "rgb(40, 40, 60)";
+readerOn({...dark, brightness: 98}, null); settle();
+is("<html> in a color of its own: left alone", htmlColor(), "rgb(40, 40, 60)");
+readerOff();
+page.htmlBg = "rgb(30, 30, 46)"; page.bodyWidth = 600;
+readerOn({...dark, brightness: 97}, null); settle();
+is("a narrow body: its sides left alone", htmlColor(), "rgb(30, 30, 46)");
+readerOff();
+page.bodyWidth = 1000;
+readerOn({mode: 0, darkSchemeBackgroundColor: "#181a1b", lightSchemeBackgroundColor: "#1e1e2e"}, null); settle();
+is("a light theme reads its own base", htmlColor(), "rgb(16, 16, 25)");
+readerOff();
+is("and off undoes it", htmlColor(), "rgb(30, 30, 46)");
 process.exit(fail);
