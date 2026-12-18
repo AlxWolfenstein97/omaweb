@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
-VERSION = "1.7.33"
+VERSION = "1.7.34"
 
 
 def now() -> str:
@@ -62,10 +62,6 @@ def cache_dir() -> Path:
 def share_dir() -> Path:
     base = os.environ.get("XDG_DATA_HOME")
     return (Path(base).expanduser() if base else home() / ".local" / "share") / "omaweb"
-
-
-def stylus_dir() -> Path:
-    return share_dir() / "stylus"
 
 
 def index_path() -> Path:
@@ -188,11 +184,6 @@ def lessc_path() -> str | None:
         if candidate.exists():
             return str(candidate)
     return which("lessc")
-
-
-def chromium_path() -> str | None:
-    return which("chromium", "chromium-browser", "google-chrome-stable", "google-chrome",
-                 "brave", "brave-browser", "microsoft-edge-stable", "microsoft-edge")
 
 
 # --------------------------------------------------------------------------- colour

@@ -296,11 +296,6 @@ def _tell_reader() -> None:
         print("omaweb: OmaWeb's reader follows; open tabs repaint in a second or two")
 
 
-def _notify(title: str, body: str) -> None:
-    if util.which("notify-send"):
-        util.run(["notify-send", "-a", "OmaWeb", title, body], timeout=10)
-
-
 def cmd_sync(args: argparse.Namespace) -> int:
     """What a theme switch runs: rebuild; the extension repaints open tabs by
     itself once the index is rewritten."""

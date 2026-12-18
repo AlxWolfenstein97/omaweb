@@ -42,7 +42,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
 }
 
 
-
 def default_config() -> dict[str, Any]:
     return copy.deepcopy(DEFAULT_CONFIG)
 
@@ -123,13 +122,6 @@ def is_enabled(cfg: dict[str, Any], style_id: str) -> bool:
     if style_id in overrides:
         return bool(overrides[style_id])
     return default_enabled(style_id)
-
-
-def set_enabled(style_id: str, enabled: bool) -> dict[str, Any]:
-    cfg = load(create=True)
-    cfg.setdefault("overrides", {})[style_id] = bool(enabled)
-    save(cfg)
-    return cfg
 
 
 def unthemed_sites(cfg: dict[str, Any]) -> list[str]:

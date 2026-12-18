@@ -162,20 +162,6 @@ def _extension_lines(lines: list[str]) -> tuple[list[str], list[str]]:
     return extensions, other
 
 
-def _only_our_flag(lines: list[str], extension: Path) -> bool:
-    meaningful = [ln for ln in lines if ln.strip() and not ln.lstrip().startswith("#")]
-    if not meaningful:
-        return True
-    for line in meaningful:
-        stripped = line.strip()
-        if not stripped.startswith("--load-extension="):
-            return False
-        paths = _split_extensions(stripped[len("--load-extension="):])
-        if any(Path(x).expanduser().resolve() != extension for x in paths):
-            return False
-    return True
-
-
 def _write_lines(path: Path, lines: list[str], *, created: bool) -> None:
     text = "\n".join(lines).rstrip("\n") + "\n"
     util.atomic_write(path, text)
