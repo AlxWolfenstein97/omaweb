@@ -330,39 +330,41 @@ function readerOn(theme, fix) {
     globalThis.__omawebBands = null;
   }
   const roles = theme && theme.omawebRoles;
+  const parse = (c) => {
+    const m = /^#?([0-9a-f]{6})/i.exec(c || "");
+    if (!m) return null;
+    const n = parseInt(m[1], 16);
+    return [n >> 16, (n >> 8) & 255, n & 255];
+  };
+  const roleFor = (h) => h < 15 || h >= 345 ? "red" : h < 40 ? "peach" : h < 70 ? "yellow"
+    : h < 165 ? "green" : h < 195 ? "teal" : h < 320 ? "mauve" : "pink";
+  // Any CSS color as sRGB 0-1, or null if mostly see-through: rgb() read
+  // directly, the rest (oklab(), oklch(), color(): Tailwind 4 writes these,
+  // mdpi.com's blue hero) through a one-pixel canvas.
+  // Made on first use.
+  let pixel;
+  // With its alpha: [r, g, b, a], all 0-1.
+  const rgba = (v) => {
+    if (!v || v === "transparent") return [0, 0, 0, 0];
+    const m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(v);
+    if (m) return [+m[1] / 255, +m[2] / 255, +m[3] / 255, m[4] === undefined ? 1 : +m[4]];
+    if (pixel === undefined) pixel = document.createElement("canvas").getContext("2d", {willReadFrequently: true});
+    if (!pixel) return null;
+    pixel.clearRect(0, 0, 1, 1);
+    pixel.fillStyle = "#0000";
+    pixel.fillStyle = v;
+    pixel.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
+    return a ? [r / a, g / a, b / a, a / 255] : [0, 0, 0, 0];
+  };
+  const color = (v) => {
+    const c = rgba(v);
+    return !c || c[3] < 0.5 ? null : c.slice(0, 3);
+  };
+  const STOP = /(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi;
+  const chromaOf = (x) => Math.max(...x) - Math.min(...x);
   if (theme && theme.mode === 1 && roles && roles.base) {
-    const parse = (c) => {
-      const m = /^#?([0-9a-f]{6})/i.exec(c || "");
-      if (!m) return null;
-      const n = parseInt(m[1], 16);
-      return [n >> 16, (n >> 8) & 255, n & 255];
-    };
-    const roleFor = (h) => h < 15 || h >= 345 ? "red" : h < 40 ? "peach" : h < 70 ? "yellow"
-      : h < 165 ? "green" : h < 195 ? "teal" : h < 320 ? "mauve" : "pink";
     const base = parse(roles.base);
-    // Any CSS color as sRGB 0-1, or null if mostly see-through: rgb() read
-    // directly, the rest (oklab(), oklch(), color(): Tailwind 4 writes these,
-    // mdpi.com's blue hero) through a one-pixel canvas.
-    const pixel = document.createElement("canvas").getContext("2d", {willReadFrequently: true});
-    // With its alpha: [r, g, b, a], all 0-1.
-    const rgba = (v) => {
-      if (!v || v === "transparent") return [0, 0, 0, 0];
-      const m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(v);
-      if (m) return [+m[1] / 255, +m[2] / 255, +m[3] / 255, m[4] === undefined ? 1 : +m[4]];
-      if (!pixel) return null;
-      pixel.clearRect(0, 0, 1, 1);
-      pixel.fillStyle = "#0000";
-      pixel.fillStyle = v;
-      pixel.fillRect(0, 0, 1, 1);
-      const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
-      return a ? [r / a, g / a, b / a, a / 255] : [0, 0, 0, 0];
-    };
-    const color = (v) => {
-      const c = rgba(v);
-      return !c || c[3] < 0.5 ? null : c.slice(0, 3);
-    };
-    const STOP = /(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi;
-    const chromaOf = (x) => Math.max(...x) - Math.min(...x);
     const sheet = new CSSStyleSheet();
     const rules = new Set();
     const scan = () => {
@@ -489,12 +491,139 @@ function readerOn(theme, fix) {
     globalThis.__omawebBands = {observer, sheet, onScroll, pictures};
     setTimeout(scan, 1500);
   }
+  // Words on a dark backdrop, on a light theme. A site's dark hero (forced
+  // dark, as firefox.com's is; a dark photo; a dark video's poster) can stay
+  // dark under the reader, which knows only colors and leaves pictures be,
+  // while the words on it become the theme's dark text: dark on dark. A box
+  // at least half the window wide and 120px tall with a backdrop of its own
+  // (a solid color, a gradient of solid stops, or a picture behind it,
+  // measured) that's dark gets base for the words on it, as Catppuccin puts
+  // text on its accents, where that reads better than what they have. Only
+  // words that sit on that backdrop: a button with its own background is
+  // its own matter.
+  const prior = globalThis.__omawebOnDark;
+  if (prior) {
+    prior.stop();
+    globalThis.__omawebOnDark = null;
+  }
+  if (theme && theme.mode === 0 && roles && roles.base) {
+    const light = parse(roles.base);
+    const lum = ([r, g, b]) => {
+      const f = (v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const lightLum = light && lum(light.map((v) => v / 255));
+    // A picture's lightness, by url: fetched through the worker (the page
+    // may not read a picture from elsewhere), drawn small, averaged.
+    const measured = new Map();
+    const measure = (url) => {
+      if (measured.has(url)) return measured.get(url);
+      measured.set(url, null);
+      new Promise((resolve, reject) => chrome.runtime.sendMessage({omaweb: "fetch", url}, (reply) => {
+        if (chrome.runtime.lastError || !reply || !reply.ok) return reject(new Error(url));
+        const bin = atob(reply.body);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        resolve(new Blob([bytes], {type: reply.type || ""}));
+      })).then((blob) => createImageBitmap(blob)).then((bmp) => {
+        const c = new OffscreenCanvas(16, 16).getContext("2d");
+        c.drawImage(bmp, 0, 0, 16, 16);
+        const d = c.getImageData(0, 0, 16, 16).data;
+        let sum = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 128) continue;
+          sum += lum([d[i] / 255, d[i + 1] / 255, d[i + 2] / 255]);
+          n++;
+        }
+        measured.set(url, n > 128 ? sum / n : null);
+        schedule();
+      }).catch(() => {});
+      return null;
+    };
+    // The box's own backdrop's lightness, or null: none, or not known yet.
+    const backdrop = (el, st) => {
+      const c = color(st.backgroundColor);
+      const image = st.backgroundImage;
+      const url = /url\(\s*["']?([^"')]+)/.exec(image);
+      if (url) return measure(new URL(url[1], location.href).href);
+      if (image !== "none") {
+        const stops = (image.match(STOP) || []).map(rgba);
+        if (stops.length >= 2 && stops.every((x) => x && x[3] >= 0.5)) {
+          return stops.reduce((a, x) => a + lum(x.slice(0, 3)), 0) / stops.length;
+        }
+        if (stops.some((x) => !x || x[3] < 0.5)) return c ? lum(c) : null;
+      }
+      if (c) return lum(c);
+      // A picture laid behind the words: an <img> or a <video> with a
+      // poster, nearly as big as the box.
+      const box = el.getBoundingClientRect();
+      for (const m of el.querySelectorAll("img, video[poster]")) {
+        const r = m.getBoundingClientRect();
+        if (r.width * r.height < box.width * box.height * 0.8) continue;
+        const src = m.tagName === "VIDEO" ? m.poster : m.currentSrc || m.src;
+        if (src && !src.startsWith("data:")) return measure(src);
+      }
+      return null;
+    };
+    const was = "data-omaweb-ondark-was";
+    const scan = () => {
+      if (!document.body || !DR.isEnabled() || !light) return;
+      const wide = innerWidth * 0.5;
+      for (const box of document.body.getElementsByTagName("*")) {
+        if (box.offsetWidth < wide || box.offsetHeight < 120) continue;
+        const dark = backdrop(box, getComputedStyle(box));
+        if (dark === null || dark > 0.25) continue;
+        for (const el of [box, ...box.getElementsByTagName("*")]) {
+          if (el.hasAttribute(was) || !el.offsetWidth) continue;
+          if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+          // On this backdrop: nothing between it and the box paints its own.
+          let on = true;
+          for (let up = el; up && up !== box; up = up.parentElement) {
+            const st = getComputedStyle(up);
+            if (color(st.backgroundColor) || st.backgroundImage !== "none") { on = false; break; }
+          }
+          if (!on) continue;
+          const ink = color(getComputedStyle(el).color);
+          if (!ink) continue;
+          const now = ratio(lum(ink), dark);
+          if (now >= 3 || ratio(lightLum, dark) < now * 1.5) continue;
+          el.setAttribute(was, JSON.stringify([el.style.getPropertyValue("color"), el.style.getPropertyPriority("color")]));
+          el.style.setProperty("color", roles.base, "important");
+        }
+      }
+    };
+    let timer = 0;
+    const schedule = () => { if (!timer) timer = setTimeout(() => { timer = 0; scan(); }, 500); };
+    const observer = new MutationObserver(() => { if (!timer) timer = setTimeout(() => { timer = 0; scan(); }, 2000); });
+    observer.observe(document.documentElement, {childList: true, subtree: true});
+    addEventListener("scroll", schedule, {passive: true});
+    const first = setTimeout(scan, 1500);
+    globalThis.__omawebOnDark = {stop: () => {
+      observer.disconnect();
+      removeEventListener("scroll", schedule);
+      clearTimeout(first);
+      clearTimeout(timer);
+      for (const el of document.querySelectorAll("[" + was + "]")) {
+        try {
+          const [v, pri] = JSON.parse(el.getAttribute(was));
+          if (v) el.style.setProperty("color", v, pri); else el.style.removeProperty("color");
+        } catch (e) { /* a page rewrote it; leave the style as it is */ }
+        el.removeAttribute(was);
+      }
+    }};
+  }
   return true;
 }
 
 function readerOff() {
   if (globalThis.DarkReader && globalThis.DarkReader.isEnabled()) globalThis.DarkReader.disable();
   globalThis.__omawebReaderKey = null;
+  const onDark = globalThis.__omawebOnDark;
+  if (onDark) {
+    onDark.stop();
+    globalThis.__omawebOnDark = null;
+  }
   const canvas = globalThis.__omawebCanvas;
   if (canvas) {
     canvas.observer.disconnect();

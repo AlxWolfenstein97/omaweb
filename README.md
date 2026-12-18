@@ -258,6 +258,10 @@ longer story of the family.
    is filled in the body's color, as browsers do when a page leaves
    `<html>` uncolored, rather than the reader's base: a site in its own
    dark mode (GitLab's 404) no longer ends in a seam halfway down (1.7.17).
+   On a light theme, words on a dark backdrop the reader left dark (a
+   forced-dark hero, a dark photo or video poster behind a headline) get the
+   theme's base, as Catppuccin puts text on its accents, where they'd
+   otherwise be dark on dark (1.7.18). Pictures are measured to tell.
 
    **The accent patch.** Dark Reader only takes a background and a text
    color. While packing, OmaWeb wraps Dark Reader's three color functions
