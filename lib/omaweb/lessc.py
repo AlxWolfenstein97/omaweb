@@ -129,13 +129,155 @@ def rewrite_imports(source: str, lib_path: Path) -> str:
     return _IMPORT_RE.sub(repl, source)
 
 
+class Batch:
+    """A few long-lived compilers (lessc_batch.cjs) shared by a build's threads.
+
+    Node and LESS load once per worker instead of once per style. ``None``
+    from :meth:`start` means this lessc can't be driven that way (no node,
+    no LESS module beside the binary); the caller compiles one process per
+    style as before.
+    """
+
+    def __init__(self, cmd: list[str], workers: int) -> None:
+        import queue
+        self._cmd = cmd
+        self._idle: "queue.Queue[subprocess.Popen[str]]" = queue.Queue()
+        self._all: list[subprocess.Popen[str]] = []
+        self._next = 0
+        for _ in range(max(1, workers)):
+            self._idle.put(self._spawn())
+
+    @classmethod
+    def start(cls, lessc: str, workers: int) -> "Batch | None":
+        import os
+        import shutil
+        node = shutil.which("node")
+        script = Path(__file__).with_name("lessc_batch.cjs")
+        if not node or not script.exists():
+            return None
+        # lessc is node_modules/.bin/lessc -> ../less/bin/lessc: the module is
+        # the folder above bin/.
+        module = Path(os.path.realpath(lessc)).parent.parent
+        if not (module / "package.json").exists():
+            return None
+        try:
+            if util.read_json(module / "package.json", {}).get("name") != "less":
+                return None
+        except Exception:  # noqa: BLE001
+            return None
+        cmd = [node, str(script), str(module)]
+        if "--disable-plugin-rule" in _safety_flags(lessc):
+            cmd.append("--disable-plugin-rule")
+        try:
+            return cls(cmd, workers)
+        except OSError:
+            return None
+
+    def _spawn(self) -> "subprocess.Popen[str]":
+        proc = subprocess.Popen(self._cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        self._all.append(proc)
+        return proc
+
+    def compile(self, src: Path, out: Path, timeout: int) -> str | None:
+        """Compile ``src`` into ``out``; the error, or None."""
+        import json
+        import threading
+        proc = self._idle.get()
+        self._next += 1
+        job = self._next
+        answer: list[str] = []
+        try:
+            proc.stdin.write(json.dumps({"id": job, "src": str(src), "out": str(out)}) + "\n")
+            proc.stdin.flush()
+            reader = threading.Thread(target=lambda: answer.append(proc.stdout.readline()), daemon=True)
+            reader.start()
+            reader.join(timeout)
+            if not answer or not answer[0]:
+                # Stuck or gone: this worker is replaced, the style fails.
+                proc.kill()
+                proc = self._spawn()
+                return "lessc timed out" if reader.is_alive() else "lessc stopped"
+            reply = json.loads(answer[0])
+            return reply.get("error")
+        except (OSError, ValueError) as exc:
+            proc.kill()
+            proc = self._spawn()
+            return f"lessc failed: {exc}"
+        finally:
+            self._idle.put(proc)
+
+    def close(self) -> None:
+        for proc in self._all:
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+        for proc in self._all:
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+# unsafe_reason() reads every character of a style and the library inlined
+# into it; that text changes only with the bundle, not with the theme, so its
+# verdict is kept by the text's hash (on disk between builds). The palette,
+# the part a theme changes, is short and read again each build.
+_CHECKED: dict[str, str] = {}
+_CHECKED_LOADED = False
+_CHECKED_VERSION = 1
+_CHECKED_LOCK = __import__("threading").Lock()
+
+
+def _checked_path() -> Path:
+    return util.cache_dir() / "checked.json"
+
+
+def checked(text: str) -> str | None:
+    """unsafe_reason(text), remembered."""
+    global _CHECKED_LOADED
+    key = util.sha256_text(text)
+    with _CHECKED_LOCK:
+        if not _CHECKED_LOADED:
+            saved = util.read_json(_checked_path(), {}) or {}
+            if saved.get("version") == _CHECKED_VERSION:
+                _CHECKED.update(saved.get("verdicts") or {})
+            _CHECKED_LOADED = True
+        if key in _CHECKED:
+            return _CHECKED[key] or None
+    reason = unsafe_reason(text)
+    with _CHECKED_LOCK:
+        _CHECKED[key] = reason or ""
+    return reason
+
+
+def save_checked() -> None:
+    """Keep the verdicts for the next build."""
+    with _CHECKED_LOCK:
+        if not _CHECKED_LOADED:
+            return
+        try:
+            util.write_json(_checked_path(), {"version": _CHECKED_VERSION, "verdicts": dict(_CHECKED)})
+        except OSError:
+            pass
+
+
 def compile_less(source: str, lessc: str, workdir: Path, name: str,
-                 timeout: int = 90) -> tuple[str | None, str | None]:
+                 timeout: int = 90, batch: "Batch | None" = None) -> tuple[str | None, str | None]:
     """Compile one style.  Returns ``(css, error)``."""
     workdir.mkdir(parents=True, exist_ok=True)
     src = workdir / f"{name}.less"
     out = workdir / f"{name}.css"
     util.atomic_write(src, source)
+    if batch is not None:
+        error = batch.compile(src, out, timeout)
+        if error:
+            return None, error
+        try:
+            return out.read_text(encoding="utf-8"), None
+        except OSError as exc:
+            return None, f"could not read compiled CSS: {exc}"
     try:
         proc = subprocess.run(
             [lessc, "--no-color", *_safety_flags(lessc), str(src), str(out)],
@@ -571,15 +713,16 @@ def extract_blocks(css: str) -> tuple[list[dict[str, Any]], str]:
 # --------------------------------------------------------------------------- style build
 
 def build_style(entry: dict[str, Any], *, lessc: str, lib_path: Path, palette_less: str,
-                out_root: Path, workdir: Path, timeout: int = 90) -> tuple[dict[str, Any] | None, str | None]:
+                out_root: Path, workdir: Path, timeout: int = 90,
+                batch: "Batch | None" = None) -> tuple[dict[str, Any] | None, str | None]:
     """Compile one bundle entry and write its block files under ``out_root``."""
     sid = entry["id"]
-    source = rewrite_imports(entry["source"], lib_path)
-    source = source + "\n\n" + var_lines(entry) + "\n" + palette_less
-    refused = unsafe_reason(source)
+    own = rewrite_imports(entry["source"], lib_path) + "\n\n" + var_lines(entry)
+    source = own + "\n" + palette_less
+    refused = checked(own) or checked(palette_less)
     if refused:
         return None, refused
-    css, error = compile_less(source, lessc, workdir, sid, timeout=timeout)
+    css, error = compile_less(source, lessc, workdir, sid, timeout=timeout, batch=batch)
     if error or css is None:
         return None, error or "unknown lessc error"
 

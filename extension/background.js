@@ -1287,18 +1287,41 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 chrome.runtime.onUpdateAvailable.addListener(() => chrome.runtime.reload());
 chrome.runtime.onStartup.addListener(() => chrome.runtime.requestUpdateCheck(() => {}));
 
-// Paint tabs that were already open when the worker (re)started.
+// Paint tabs that were already open when the worker (re)started, or all of
+// them again for a new theme. The tabs in view first, together; then the
+// others one at a time, so a theme switch with many tabs open doesn't
+// rebuild every page's colors at once. Tabs Chrome has put to sleep are left:
+// they paint as they load. A newer sweep (another switch) ends this one.
+let sweep = 0;
+const unswept = new Set(); // tab ids the running sweep hasn't reached
 async function paintOpenTabs() {
   await ready();
-  const tabs = await chrome.tabs.query({});
-  for (const tab of tabs) {
-    if (!tab.id || !tab.url) continue;
+  const mine = ++sweep;
+  const tabs = (await chrome.tabs.query({})).filter((tab) => tab.id && tab.url && !tab.discarded);
+  unswept.clear();
+  for (const tab of tabs) if (!tab.active) unswept.add(tab.id);
+  const paintTab = async (tab) => {
     const frames = await chrome.webNavigation.getAllFrames({tabId: tab.id}).catch(() => null);
-    for (const frame of frames || [{frameId: 0, url: tab.url}]) {
-      queuePaint(tab.id, frame.frameId, frame.url, {fresh: false, loaded: true});
-    }
+    return Promise.all((frames || [{frameId: 0, url: tab.url}]).map((frame) =>
+      queuePaint(tab.id, frame.frameId, frame.url, {fresh: false, loaded: true})));
+  };
+  await Promise.all(tabs.filter((tab) => tab.active).map(paintTab));
+  for (const tab of tabs) {
+    if (sweep !== mine) return;
+    if (!unswept.delete(tab.id)) continue;
+    await paintTab(tab);
   }
 }
+// A tab picked while a sweep hasn't reached it yet doesn't wait its turn.
+chrome.tabs.onActivated.addListener(async ({tabId}) => {
+  if (!unswept.delete(tabId)) return;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab || !tab.url || tab.discarded) return;
+  const frames = await chrome.webNavigation.getAllFrames({tabId}).catch(() => null);
+  for (const frame of frames || [{frameId: 0, url: tab.url}]) {
+    queuePaint(tabId, frame.frameId, frame.url, {fresh: false, loaded: true});
+  }
+});
 
 connect();
 paintOpenTabs();

@@ -69,27 +69,9 @@ def _cache_key(theme: dict[str, Any], bundle_path: Path, lib_path: Path,
 
 # --------------------------------------------------------------------------- compile
 
-def _compile_catalog(styles: list[dict[str, Any]], *, theme: dict[str, Any],
-                     cache: Path, lessc_bin: str, lib_path: Path, jobs: int,
-                     timeout: int, quiet: bool) -> dict[str, Any]:
-    cache.mkdir(parents=True, exist_ok=True)
-    work = cache / "work"
-    work.mkdir(parents=True, exist_ok=True)
-    # The icons a style recolors with a filter follow the theme as well.
-    chains = filters.for_roles(theme["roles"], theme["mode"], lib_path)
-    palette_text = palette.palette_less(theme["roles"], theme["mode"], chains)
-
-    results: list[dict[str, Any]] = []
-    errors: list[dict[str, str]] = []
-    skipped: list[dict[str, str]] = []
+def _run_all(styles: list[dict[str, Any]], task: Any, jobs: int, results: list[dict[str, Any]],
+             errors: list[dict[str, str]], skipped: list[dict[str, str]], quiet: bool) -> None:
     done = 0
-
-    def task(entry: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
-        return lessc.build_style(
-            entry, lessc=lessc_bin, lib_path=lib_path, palette_less=palette_text,
-            out_root=cache, workdir=work, timeout=timeout,
-        )
-
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         future_map = {pool.submit(task, entry): entry for entry in styles}
         for future in concurrent.futures.as_completed(future_map):
@@ -107,6 +89,39 @@ def _compile_catalog(styles: list[dict[str, Any]], *, theme: dict[str, Any],
                 errors.append({"id": entry["id"], "error": error or "unknown error"})
             if not quiet and (done % 20 == 0 or done == len(styles)):
                 print(f"omaweb: compiled {done}/{len(styles)} styles")
+
+
+
+def _compile_catalog(styles: list[dict[str, Any]], *, theme: dict[str, Any],
+                     cache: Path, lessc_bin: str, lib_path: Path, jobs: int,
+                     timeout: int, quiet: bool) -> dict[str, Any]:
+    cache.mkdir(parents=True, exist_ok=True)
+    work = cache / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    # The icons a style recolors with a filter follow the theme as well.
+    chains = filters.for_roles(theme["roles"], theme["mode"], lib_path)
+    palette_text = palette.palette_less(theme["roles"], theme["mode"], chains)
+
+    results: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    skipped: list[dict[str, str]] = []
+
+    # A few long-lived compilers rather than a lessc process per style (or,
+    # where that can't run, the old way).
+    batch = lessc.Batch.start(lessc_bin, jobs)
+
+    def task(entry: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
+        return lessc.build_style(
+            entry, lessc=lessc_bin, lib_path=lib_path, palette_less=palette_text,
+            out_root=cache, workdir=work, timeout=timeout, batch=batch,
+        )
+
+    try:
+        _run_all(styles, task, jobs, results, errors, skipped, quiet)
+    finally:
+        if batch is not None:
+            batch.close()
+        lessc.save_checked()
 
     results.sort(key=lambda item: item["id"])
     errors.sort(key=lambda item: item["id"])
@@ -154,7 +169,9 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
     if not lib_path.exists():
         raise FileNotFoundError(f"vendored LESS library missing: {lib_path}")
 
-    jobs = jobs or min(8, os.cpu_count() or 4)
+    # Half the cores at most, and no more than 4: a theme switch shouldn't
+    # take the whole machine, and past 4 the compilers barely gain.
+    jobs = jobs or max(1, min(4, (os.cpu_count() or 2) // 2))
     compile_key = _cache_key(theme, util.bundle_cache(), lib_path, lessc_bin)
     cache = util.cache_dir() / "builds" / compile_key
     catalog_path = cache / "catalog.json"

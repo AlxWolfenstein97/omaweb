@@ -22,11 +22,15 @@ rm -f "$ERR" 2>/dev/null || true
 
 # --no-fetch keeps a theme switch off the network; run `omaweb fetch` (or the
 # installer) when you want a newer Catppuccin bundle.
+# Low priority: compiling for a theme not built before takes a few cores
+# for a second or two, and the desktop's own switch comes first.
+NICE=()
+command -v nice >/dev/null 2>&1 && NICE=(nice -n 10)
 if command -v python3 >/dev/null 2>&1; then
-  out=$(python3 "$APPLY" sync 2>&1)
+  out=$("${NICE[@]}" python3 "$APPLY" sync 2>&1)
 else
   [[ -x $APPLY ]] || exit 0
-  out=$("$APPLY" sync 2>&1)
+  out=$("${NICE[@]}" "$APPLY" sync 2>&1)
 fi
 status=$?
 

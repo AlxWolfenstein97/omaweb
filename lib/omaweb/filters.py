@@ -196,15 +196,60 @@ def stock(lib_path: Path) -> dict[str, dict[str, tuple[str, str]]]:
             for flavor in colors}
 
 
+# Solved chains, by color, kept between builds: the solver is seeded by the
+# color, so a color solved once is solved for good. Bump when solve() changes.
+_SOLVED_VERSION = 1
+
+
+def _solved_path() -> Path:
+    from . import util
+    return util.cache_dir() / "filters.json"
+
+
+def _solve_many(colors: list[str]) -> dict[str, str]:
+    """Chains for colors not solved before: from the cache on disk, the rest
+    solved side by side (a few processes; each color takes a third of a
+    second alone), then kept."""
+    from . import util
+    path = _solved_path()
+    known = util.read_json(path, {}) or {}
+    if known.get("version") != _SOLVED_VERSION:
+        known = {"version": _SOLVED_VERSION, "chains": {}}
+    chains: dict[str, str] = known.setdefault("chains", {})
+    todo = sorted({c for c in colors if c not in chains})
+    if todo:
+        import concurrent.futures
+        import os
+        workers = max(1, min(4, (os.cpu_count() or 2) // 2, len(todo)))
+        solved: list[str] | None = None
+        if workers > 1:
+            try:
+                with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
+                    solved = list(pool.map(chain, todo))
+            except (OSError, RuntimeError, concurrent.futures.process.BrokenProcessPool):
+                solved = None
+        if solved is None:
+            solved = [chain(c) for c in todo]
+        chains.update(zip(todo, solved))
+        try:
+            util.write_json(path, known)
+        except OSError:
+            pass
+    return {c: chains[c] for c in colors}
+
+
 def for_roles(roles: dict[str, str], mode: str, lib_path: Path | None = None) -> dict[str, str]:
     """A chain for each of the 26 roles, or nothing at all when a role has no
     plain color (the styles then keep the library's own chains)."""
     flavor = "latte" if mode == "light" else "mocha"
     own = (stock(lib_path) if lib_path else {}).get(flavor, {})
-    out: dict[str, str] = {}
+    colors: dict[str, str] = {}
     for role in palette.ROLE_NAMES:
         color = str(roles.get(role) or "").lower()
         if not _HEX.fullmatch(color):
             return {}
-        out[role] = own[role][1] if own.get(role, ("",))[0] == color else chain(color)
-    return out
+        colors[role] = color
+    stock_chain = {role: own[role][1] for role, color in colors.items()
+                   if own.get(role, ("",))[0] == color}
+    solved = _solve_many([c for r, c in colors.items() if r not in stock_chain])
+    return {role: stock_chain.get(role) or solved[color] for role, color in colors.items()}
