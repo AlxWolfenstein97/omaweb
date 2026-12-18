@@ -216,6 +216,10 @@ touched.
   (Settings, Sync with system) and regex101 (Settings, Site theme,
   System) all follow the desktop that way. omarchy.org is left to its own
   theme picker (press T).
+- **Updates reach open browsers by themselves.** The native host notices
+  when OmaWeb's code changes, steps aside, and the extension starts the new
+  one within a few seconds (1.7.31; before, the old code ran until the
+  browser was restarted).
 - **If pages stay plain after installing,** restart the browser and run
   `omaweb doctor`: it checks every piece and says what's missing.
 

@@ -19,6 +19,7 @@ It reads only OmaWeb's own generated data and never writes anything.
 from __future__ import annotations
 
 import json
+import os
 import struct
 import sys
 import threading
@@ -201,12 +202,32 @@ class Index:
             return ""
 
 
+def code_stamp() -> float:
+    """The newest change to OmaWeb's own code on disk."""
+    newest = 0.0
+    for path in Path(__file__).parent.glob("*.py"):
+        try:
+            newest = max(newest, path.stat().st_mtime)
+        except OSError:
+            continue
+    return newest
+
+
 def watch(index: Index, lock: threading.Lock) -> None:
     # A quarter second: the index is written at the end of a theme switch,
     # and the tabs repaint once this sees it. Three stat() calls a tick.
+    # Every two seconds it also looks at its own code: after an OmaWeb update
+    # it exits, and the extension starts the new host within five seconds
+    # (before, the old code ran until the browser was restarted).
+    started = code_stamp()
+    tick = 0
     while True:
         time.sleep(0.25)
         build.lazy_idle()
+        tick += 1
+        if tick % 8 == 0 and code_stamp() != started:
+            build.lazy_idle(0)
+            os._exit(0)
         stamp = index.stamp()
         if any(stamp) and stamp != index.mtime:
             time.sleep(0.05)  # let an in-progress rewrite land
