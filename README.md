@@ -267,6 +267,9 @@ longer story of the family.
    under it (1.7.20, 1.7.21). A page fetches its own site's pictures itself,
    as it loaded them; a site behind Cloudflare refused the extension's
    cookieless request, so its banner was never measured (1.7.23).
+   Words changed this way get their color back if their backdrop later turns
+   light (a tab's background fading in), looked at again once the page has
+   settled (1.7.24).
 
    **The accent patch.** Dark Reader only takes a background and a text
    color. While packing, OmaWeb wraps Dark Reader's three color functions

@@ -641,6 +641,13 @@ function readerOn(theme, fix) {
       return undefined;
     };
     const was = "data-omaweb-ondark-was";
+    const giveBack = (el) => {
+      try {
+        const [v, pri] = JSON.parse(el.getAttribute(was));
+        if (v) el.style.setProperty("color", v, pri); else el.style.removeProperty("color");
+      } catch (e) { /* a page rewrote it; leave the style as it is */ }
+      el.removeAttribute(was);
+    };
     const scan = () => {
       if (!document.body || !DR.isEnabled() || !light) return;
       // Each element's backdrop: its own, or its parent's. Asked once a scan.
@@ -662,7 +669,15 @@ function readerOn(theme, fix) {
         return c[3] >= 0.5 ? lum(c.slice(0, 3)) : at(under(v.el.parentElement), el);
       };
       for (const el of document.body.getElementsByTagName("*")) {
-        if (el.hasAttribute(was) || !el.offsetWidth) continue;
+        if (!el.offsetWidth) continue;
+        // Words changed before, whose backdrop has since turned light (a
+        // tab's own background fading in as it's picked, squid-board.org's
+        // nav), get their color back.
+        if (el.hasAttribute(was)) {
+          const behind = at(under(el), el);
+          if (typeof behind === "number" && behind > 0.25) giveBack(el);
+          continue;
+        }
         if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
         const dark = at(under(el), el);
         if (dark === null || dark === undefined || dark > 0.25) continue;
@@ -680,18 +695,15 @@ function readerOn(theme, fix) {
     observer.observe(document.documentElement, {childList: true, subtree: true});
     addEventListener("scroll", schedule, {passive: true});
     const first = setTimeout(scan, 1500);
+    // Once more when the page has settled: backgrounds that fade in.
+    const late = setTimeout(scan, 5000);
     globalThis.__omawebOnDark = {stop: () => {
       observer.disconnect();
       removeEventListener("scroll", schedule);
       clearTimeout(first);
+      clearTimeout(late);
       clearTimeout(timer);
-      for (const el of document.querySelectorAll("[" + was + "]")) {
-        try {
-          const [v, pri] = JSON.parse(el.getAttribute(was));
-          if (v) el.style.setProperty("color", v, pri); else el.style.removeProperty("color");
-        } catch (e) { /* a page rewrote it; leave the style as it is */ }
-        el.removeAttribute(was);
-      }
+      for (const el of document.querySelectorAll("[" + was + "]")) giveBack(el);
     }};
   }
   return true;
