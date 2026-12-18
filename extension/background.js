@@ -494,13 +494,12 @@ function readerOn(theme, fix) {
   // Words on a dark backdrop, on a light theme. A site's dark hero (forced
   // dark, as firefox.com's is; a dark photo; a dark video's poster) can stay
   // dark under the reader, which knows only colors and leaves pictures be,
-  // while the words on it become the theme's dark text: dark on dark. A box
-  // at least half the window wide and 120px tall with a backdrop of its own
-  // (a solid color, a gradient of solid stops, or a picture behind it,
-  // measured) that's dark gets base for the words on it, as Catppuccin puts
-  // text on its accents, where that reads better than what they have. Only
-  // words that sit on that backdrop: a button with its own background is
-  // its own matter.
+  // while the words on it become the theme's dark text: dark on dark. Words
+  // whose backdrop (the first thing up from them that paints: a color, a
+  // gradient's solid stops, a picture, measured) is dark get base, as
+  // Catppuccin puts text on its accents, where that reads better than what
+  // they have. A button with its own light background is its own backdrop,
+  // so its words stay.
   const prior = globalThis.__omawebOnDark;
   if (prior) {
     prior.stop();
@@ -541,56 +540,123 @@ function readerOn(theme, fix) {
       }).catch(() => {});
       return null;
     };
-    // The box's own backdrop's lightness, or null: none, or not known yet.
-    const backdrop = (el, st) => {
+    // A linear-gradient() that runs down (or up) as a function of the
+    // height into the box and the box's height, giving [r, g, b, a]; null for
+    // any other gradient. Stops without a length, or with one it can't read
+    // (calc()), are spread between their neighbours, as CSS does.
+    const vertical = (image) => {
+      const start = image.indexOf("linear-gradient(");
+      if (start < 0) return null;
+      let depth = 0, i = start + 16, from = i;
+      const parts = [];
+      for (; i < image.length; i++) {
+        const ch = image[i];
+        if (ch === "(") depth++;
+        else if (ch === ")") { if (depth-- === 0) break; }
+        else if (ch === "," && depth === 0) { parts.push(image.slice(from, i).trim()); from = i + 1; }
+      }
+      parts.push(image.slice(from, i).trim());
+      let up = false;
+      if (/^(to |-?[\d.]+(deg|turn|rad|grad))/.test(parts[0])) {
+        const d = parts.shift();
+        if (d === "to top" || /^0(deg|turn|rad|grad)?$/.test(d)) up = true;
+        else if (d !== "to bottom" && d !== "180deg" && d !== "0.5turn") return null;
+      }
+      const stops = [];
+      for (const part of parts) {
+        const m = /^((?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\)|#[0-9a-f]{3,8}\b|transparent)\s*(.*)$/i.exec(part);
+        if (!m) return null;
+        const c = rgba(m[1]);
+        if (!c) return null;
+        const at = /^(-?[\d.]+)(px|%)/.exec(m[2]);
+        stops.push({c, at: at ? [+at[1], at[2]] : null});
+      }
+      if (stops.length < 2) return null;
+      return (y, h) => {
+        const pos = stops.map((x) => x.at ? (x.at[1] === "%" ? x.at[0] * h / 100 : x.at[0]) : null);
+        if (pos[0] === null) pos[0] = 0;
+        if (pos[pos.length - 1] === null) pos[pos.length - 1] = h;
+        for (let k = 1; k < pos.length; k++) {
+          if (pos[k] !== null) { if (pos[k] < pos[k - 1]) pos[k] = pos[k - 1]; continue; }
+          let j = k;
+          while (pos[j] === null) j++;
+          for (let q = k; q < j; q++) pos[q] = pos[k - 1] + (pos[j] - pos[k - 1]) * (q - k + 1) / (j - k + 1);
+        }
+        const t = up ? h - y : y;
+        if (t <= pos[0]) return stops[0].c;
+        for (let k = 1; k < pos.length; k++) {
+          if (t > pos[k]) continue;
+          const f = pos[k] === pos[k - 1] ? 1 : (t - pos[k - 1]) / (pos[k] - pos[k - 1]);
+          return stops[k].c.map((v, n) => v + (stops[k - 1].c[n] - v) * (1 - f));
+        }
+        return stops[stops.length - 1].c;
+      };
+    };
+    // What an element itself paints behind its words, as a lightness (or,
+    // for a gradient running down, the gradient, read per word), or
+    // undefined if it paints nothing (look further up), or null if it
+    // paints something not known yet (a picture still being measured).
+    const own = (el) => {
+      const st = getComputedStyle(el);
       const c = color(st.backgroundColor);
       const image = st.backgroundImage;
       const url = /url\(\s*["']?([^"')]+)/.exec(image);
       if (url) return measure(new URL(url[1], location.href).href);
       if (image !== "none") {
-        const stops = (image.match(STOP) || []).map(rgba);
-        if (stops.length >= 2 && stops.every((x) => x && x[3] >= 0.5)) {
-          return stops.reduce((a, x) => a + lum(x.slice(0, 3)), 0) / stops.length;
-        }
-        if (stops.some((x) => !x || x[3] < 0.5)) return c ? lum(c) : null;
+        // A gradient running down the box (most heroes': firefox.com's goes
+        // dark blue to light at its foot) is read where the words are; one
+        // any other way, by its solid stops.
+        const down = vertical(image);
+        if (down) return {el, down};
+        const solid = (image.match(STOP) || []).map(rgba).filter((x) => x && x[3] >= 0.5);
+        if (solid.length) return solid.reduce((a, x) => a + lum(x.slice(0, 3)), 0) / solid.length;
       }
       if (c) return lum(c);
-      // A picture laid behind the words: an <img> or a <video> with a
-      // poster, nearly as big as the box.
-      const box = el.getBoundingClientRect();
-      for (const m of el.querySelectorAll("img, video[poster]")) {
-        const r = m.getBoundingClientRect();
-        if (r.width * r.height < box.width * box.height * 0.8) continue;
-        const src = m.tagName === "VIDEO" ? m.poster : m.currentSrc || m.src;
-        if (src && !src.startsWith("data:")) return measure(src);
+      // A picture laid behind the words in a big box: an <img>, or a
+      // <video> with a poster, nearly as big as the box.
+      if (el.offsetWidth >= innerWidth * 0.5 && el.offsetHeight >= 120) {
+        const box = el.getBoundingClientRect();
+        for (const m of el.querySelectorAll("img, video[poster]")) {
+          const r = m.getBoundingClientRect();
+          if (r.width * r.height < box.width * box.height * 0.8) continue;
+          const src = m.tagName === "VIDEO" ? m.poster : m.currentSrc || m.src;
+          if (src && !src.startsWith("data:")) return measure(src);
+        }
       }
-      return null;
+      return undefined;
     };
     const was = "data-omaweb-ondark-was";
     const scan = () => {
       if (!document.body || !DR.isEnabled() || !light) return;
-      const wide = innerWidth * 0.5;
-      for (const box of document.body.getElementsByTagName("*")) {
-        if (box.offsetWidth < wide || box.offsetHeight < 120) continue;
-        const dark = backdrop(box, getComputedStyle(box));
-        if (dark === null || dark > 0.25) continue;
-        for (const el of [box, ...box.getElementsByTagName("*")]) {
-          if (el.hasAttribute(was) || !el.offsetWidth) continue;
-          if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
-          // On this backdrop: nothing between it and the box paints its own.
-          let on = true;
-          for (let up = el; up && up !== box; up = up.parentElement) {
-            const st = getComputedStyle(up);
-            if (color(st.backgroundColor) || st.backgroundImage !== "none") { on = false; break; }
-          }
-          if (!on) continue;
-          const ink = color(getComputedStyle(el).color);
-          if (!ink) continue;
-          const now = ratio(lum(ink), dark);
-          if (now >= 3 || ratio(lightLum, dark) < now * 1.5) continue;
-          el.setAttribute(was, JSON.stringify([el.style.getPropertyValue("color"), el.style.getPropertyPriority("color")]));
-          el.style.setProperty("color", roles.base, "important");
-        }
+      // Each element's backdrop: its own, or its parent's. Asked once a scan.
+      const known = new Map();
+      const under = (el) => {
+        if (!el || el === document.documentElement) return null;
+        if (known.has(el)) return known.get(el);
+        let v = own(el);
+        if (v === undefined) v = under(el.parentElement);
+        known.set(el, v);
+        return v;
+      };
+      // A gradient's lightness where the words are; where it's see-through
+      // there, what's under it.
+      const at = (v, el) => {
+        if (!v || typeof v !== "object") return v;
+        const box = v.el.getBoundingClientRect(), r = el.getBoundingClientRect();
+        const c = v.down(r.top + r.height / 2 - box.top, box.height);
+        return c[3] >= 0.5 ? lum(c.slice(0, 3)) : at(under(v.el.parentElement), el);
+      };
+      for (const el of document.body.getElementsByTagName("*")) {
+        if (el.hasAttribute(was) || !el.offsetWidth) continue;
+        if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+        const dark = at(under(el), el);
+        if (dark === null || dark === undefined || dark > 0.25) continue;
+        const ink = color(getComputedStyle(el).color);
+        if (!ink) continue;
+        const now = ratio(lum(ink), dark);
+        if (now >= 3 || ratio(lightLum, dark) < now * 1.5) continue;
+        el.setAttribute(was, JSON.stringify([el.style.getPropertyValue("color"), el.style.getPropertyPriority("color")]));
+        el.style.setProperty("color", roles.base, "important");
       }
     };
     let timer = 0;

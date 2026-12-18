@@ -261,7 +261,8 @@ longer story of the family.
    On a light theme, words on a dark backdrop the reader left dark (a
    forced-dark hero, a dark photo or video poster behind a headline) get the
    theme's base, as Catppuccin puts text on its accents, where they'd
-   otherwise be dark on dark (1.7.18). Pictures are measured to tell.
+   otherwise be dark on dark (1.7.18, 1.7.19). Pictures are measured to tell,
+   and a gradient running down the box is read where the words are.
 
    **The accent patch.** Dark Reader only takes a background and a text
    color. While packing, OmaWeb wraps Dark Reader's three color functions
