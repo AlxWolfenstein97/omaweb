@@ -264,7 +264,7 @@ longer story of the family.
    otherwise be dark on dark (1.7.18, 1.7.19). Pictures are measured to tell,
    and a gradient running down the box is read where the words are; a
    mostly see-through picture (a dotted overlay) is looked through to what's
-   under it (1.7.20).
+   under it (1.7.20, 1.7.21).
 
    **The accent patch.** Dark Reader only takes a background and a text
    color. While packing, OmaWeb wraps Dark Reader's three color functions

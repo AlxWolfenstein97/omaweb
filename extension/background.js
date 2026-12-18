@@ -626,8 +626,8 @@ function readerOn(theme, fix) {
           if (r.width * r.height < box.width * box.height * 0.8) continue;
           const src = m.tagName === "VIDEO" ? m.poster : m.currentSrc || m.src;
           if (!src || src.startsWith("data:")) continue;
-          const m = measure(src);
-          if (m !== undefined) return m;
+          const seen = measure(src);
+          if (seen !== undefined) return seen;
         }
       }
       return undefined;
