@@ -916,6 +916,41 @@ check(dr["theme"]["styleSystemControls"] is False,
       "darkreader: native controls follow the light theme")
 PY
 
+note "lazy theme switch"
+# A switch (sync) to a palette not built before compiles nothing: the host
+# compiles a style when a page first asks, and it matches a full build.
+sed -i 's/^accent = .*/accent = "#d20f39"/' "$OMAWEB_THEME_DIR/colors.toml"
+if OMAWEB_THEME_NAME="omaweb-check-lazy" "$bin" sync --no-notify >/dev/null 2>&1; then ok "sync (new palette)"; else bad "sync (new palette)"; fi
+python3 - "$XDG_DATA_HOME/omaweb" "$here" <<'PY' || fail=1
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+sys.path.insert(0, str(pathlib.Path(sys.argv[2]) / "lib"))
+from omaweb import build
+from omaweb.host import Index
+index = json.loads((root / "index.json").read_text())
+css_root = pathlib.Path(index["cssRoot"])
+
+def check(cond, label):
+    print(("  ok   " if cond else "  FAIL ") + label)
+    if not cond:
+        raise SystemExit(1)
+
+check((css_root / ".lazy").exists(), "sync builds lazily once the shape is known")
+check(not (css_root / "s" / "github" / "0.css").exists(), "nothing compiled before a page asks")
+host = Index()
+host.load()
+lazy = host.css("s/github/0.css")
+check(lazy.strip(), "the host compiles a style on first ask")
+build.lazy_idle(0)
+(css_root / "s" / "github" / "0.css").rename(css_root / "lazy-github.css")
+(css_root / ".lazy").unlink()
+import os
+os.environ["OMAWEB_THEME_NAME"] = "omaweb-check-lazy"
+build.apply(no_fetch=True, quiet=True)
+check((css_root / "s" / "github" / "0.css").read_text() == lazy, "on-demand css matches a full build")
+check(not (css_root / ".lazy").exists(), "a full build clears the lazy mark")
+PY
+
 note "theme override (Chroma-style)"
 alt="$XDG_CONFIG_HOME/omarchy/themes/omaweb-check-alt"
 mkdir -p "$alt"

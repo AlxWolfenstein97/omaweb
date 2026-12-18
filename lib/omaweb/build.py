@@ -34,11 +34,30 @@ def _now() -> str:
 
 
 def _lessc_version(lessc_bin: str) -> str:
+    # Asking lessc starts Node (a sixth of a second on every switch); the
+    # answer is kept by the binary's path and time until it changes.
+    import os
+    try:
+        real = os.path.realpath(lessc_bin)
+        stamp = f"{real}:{os.stat(real).st_mtime_ns}"
+    except OSError:
+        stamp = ""
+    memo = util.cache_dir() / "lessc-version.json"
+    if stamp:
+        saved = util.read_json(memo, {}) or {}
+        if saved.get("stamp") == stamp and saved.get("version"):
+            return saved["version"]
     try:
         proc = util.run([lessc_bin, "--version"], timeout=15)
-        return (proc.stdout or proc.stderr or "").strip().splitlines()[0]
+        version = (proc.stdout or proc.stderr or "").strip().splitlines()[0]
     except Exception:
         return "unknown"
+    if stamp:
+        try:
+            util.write_json(memo, {"stamp": stamp, "version": version})
+        except OSError:
+            pass
+    return version
 
 
 def load_theme() -> dict[str, Any]:
@@ -65,6 +84,122 @@ def _cache_key(theme: dict[str, Any], bundle_path: Path, lib_path: Path,
         _lessc_version(lessc_bin),
     ]
     return util.sha256_text("\n".join(parts))[:20]
+
+
+def _shape_key(bundle_path: Path, lib_path: Path, lessc_bin: str) -> str:
+    """What a build's shape depends on: everything in the cache key but the
+    theme. Which styles compile, their blocks and each block's addresses
+    come out the same for every palette (checked over 189 builds of many
+    themes: one shape per bundle)."""
+    parts = [
+        util.VERSION,
+        util.sha256_file(bundle_path) if bundle_path.exists() else "no-bundle",
+        util.sha256_file(lib_path) if lib_path.exists() else "no-lib",
+        _lessc_version(lessc_bin),
+    ]
+    return util.sha256_text("\n".join(parts))[:20]
+
+
+def _shape_path(key: str) -> Path:
+    return util.cache_dir() / "shapes" / f"{key}.json"
+
+
+def _save_shape(key: str, catalog: dict[str, Any]) -> None:
+    shape = {k: catalog.get(k) or [] for k in ("styles", "errors", "skipped")}
+    try:
+        util.write_json(_shape_path(key), shape)
+    except OSError:
+        pass
+
+
+# A build made on a theme switch compiles nothing: the shape gives the index,
+# and the native host compiles a style the first time a page asks for it
+# (compile_one). These files in its folder are what that needs.
+LAZY_MARK = ".lazy"
+PALETTE_FILE = "palette.less"
+
+
+def _start_lazy(cache: Path, shape: dict[str, Any], theme: dict[str, Any],
+                lib_path: Path) -> dict[str, Any]:
+    cache.mkdir(parents=True, exist_ok=True)
+    chains = filters.for_roles(theme["roles"], theme["mode"], lib_path)
+    util.atomic_write(cache / PALETTE_FILE, palette.palette_less(theme["roles"], theme["mode"], chains))
+    catalog = {
+        "generatedAt": _now(),
+        "theme": {"name": theme["name"], "mode": theme["mode"], "filters": chains},
+        "styles": shape.get("styles") or [],
+        "errors": shape.get("errors") or [],
+        "skipped": shape.get("skipped") or [],
+    }
+    util.write_json(cache / "catalog.json", catalog)
+    util.atomic_write(cache / LAZY_MARK, _now() + "\n")
+    return catalog
+
+
+_LAZY_LOCK = __import__("threading").Lock()
+_LAZY_BATCH: "lessc.Batch | None" = None
+_LAZY_USED = 0.0
+_LAZY_BUNDLE: dict[str, Any] = {}
+
+
+def _lazy_batch(lessc_bin: str) -> "lessc.Batch | None":
+    """One warm compiler for the host's on-demand compiles; it ends after a
+    minute unused (lazy_idle)."""
+    global _LAZY_BATCH
+    if _LAZY_BATCH is None:
+        _LAZY_BATCH = lessc.Batch.start(lessc_bin, 1)
+    return _LAZY_BATCH
+
+
+def lazy_idle(seconds: float = 60.0) -> None:
+    """Close the on-demand compiler when it has sat unused that long."""
+    import time
+    global _LAZY_BATCH
+    with _LAZY_LOCK:
+        if _LAZY_BATCH is not None and time.time() - _LAZY_USED > seconds:
+            _LAZY_BATCH.close()
+            _LAZY_BATCH = None
+
+
+def compile_one(cache: Path, rel: str) -> bool:
+    """Compile the style that block file ``rel`` (s/<id>/<n>.css) belongs to,
+    into ``cache``, if that build was made lazily. True when the file is
+    there afterwards."""
+    import time
+    global _LAZY_USED
+    target = cache / rel
+    parts = rel.split("/")
+    if len(parts) != 3 or parts[0] != "s" or not (cache / LAZY_MARK).exists():
+        return target.exists()
+    sid = parts[1]
+    with _LAZY_LOCK:
+        if target.exists():
+            return True
+        lessc_bin = util.lessc_path()
+        lib_path = _lib_path()
+        try:
+            palette_text = (cache / PALETTE_FILE).read_text(encoding="utf-8")
+        except OSError:
+            return False
+        bundle_path = util.bundle_cache()
+        try:
+            stamp = bundle_path.stat().st_mtime_ns
+        except OSError:
+            return False
+        if _LAZY_BUNDLE.get("stamp") != stamp:
+            _LAZY_BUNDLE.clear()
+            _LAZY_BUNDLE.update(stamp=stamp, styles={e["id"]: e for e in bundle.load(required=True)})
+        entry = _LAZY_BUNDLE["styles"].get(sid)
+        if not entry or not lessc_bin:
+            return False
+        _LAZY_USED = time.time()
+        built, _error = lessc.build_style(
+            entry, lessc=lessc_bin, lib_path=lib_path, palette_less=palette_text,
+            out_root=cache, workdir=cache / "work", batch=_lazy_batch(lessc_bin),
+        )
+        _LAZY_USED = time.time()
+        lessc.save_checked()
+        return bool(built) and target.exists()
 
 
 # --------------------------------------------------------------------------- compile
@@ -143,7 +278,10 @@ def _compile_catalog(styles: list[dict[str, Any]], *, theme: dict[str, Any],
 # --------------------------------------------------------------------------- apply
 
 def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
-          jobs: int | None = None, timeout: int = 90) -> dict[str, Any]:
+          jobs: int | None = None, timeout: int = 90, lazy: bool = False) -> dict[str, Any]:
+    """Build for the current theme and write the index. ``lazy`` (a theme
+    switch): when this bundle's shape is known, compile nothing now; the
+    native host compiles each style as a page first asks for it."""
     cfg = config.load(create=True)
     theme = load_theme()
     if not theme["colors"] and not quiet:
@@ -176,8 +314,21 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
     cache = util.cache_dir() / "builds" / compile_key
     catalog_path = cache / "catalog.json"
 
-    if (force or not (cache / ".ok").exists() or not catalog_path.exists()
-            or not (cache / "s").is_dir()):
+    shape_key = _shape_key(util.bundle_cache(), lib_path, lessc_bin)
+    shape = util.read_json(_shape_path(shape_key), None) if lazy and not force else None
+    if (cache / ".ok").exists() and catalog_path.exists() and (cache / "s").is_dir() and not force:
+        catalog = util.read_json(catalog_path, {}) or {}
+        if not quiet:
+            print(f"omaweb: using cached build {compile_key}")
+    elif shape and (cache / LAZY_MARK).exists() and catalog_path.exists():
+        catalog = util.read_json(catalog_path, {}) or {}
+        if not quiet:
+            print(f"omaweb: using build {compile_key} (styles compile as pages ask)")
+    elif shape:
+        catalog = _start_lazy(cache, shape, theme, lib_path)
+        if not quiet:
+            print(f"omaweb: {theme['name']} ({theme['mode']}): styles compile as pages ask")
+    else:
         if cache.exists() and force:
             shutil.rmtree(cache)
         if not quiet:
@@ -186,10 +337,8 @@ def apply(*, force: bool = False, no_fetch: bool = False, quiet: bool = False,
             styles, theme=theme, cache=cache, lessc_bin=lessc_bin, lib_path=lib_path,
             jobs=jobs, timeout=timeout, quiet=quiet,
         )
-    else:
-        catalog = util.read_json(catalog_path, {}) or {}
-        if not quiet:
-            print(f"omaweb: using cached build {compile_key}")
+        (cache / LAZY_MARK).unlink(missing_ok=True)
+        _save_shape(shape_key, catalog)
 
     index_styles: list[dict[str, Any]] = []
     for item in catalog.get("styles") or []:

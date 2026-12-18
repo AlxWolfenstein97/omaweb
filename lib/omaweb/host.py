@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import config, fixes, reader, util
+from . import build, config, fixes, reader, util
 
 # Chrome caps a single host → extension message at 1 MiB.
 CHUNK = 256 * 1024  # characters; JSON escaping can grow them
@@ -189,6 +189,12 @@ class Index:
         path = (self.root / rel).resolve()
         if self.root.resolve() not in path.parents:
             return ""
+        if not path.exists():
+            # A build made on a theme switch: this style compiles now, once.
+            try:
+                build.compile_one(self.root, rel)
+            except Exception:  # noqa: BLE001 - no CSS is the safe answer
+                return ""
         try:
             return path.read_text(encoding="utf-8")
         except OSError:
@@ -196,11 +202,14 @@ class Index:
 
 
 def watch(index: Index, lock: threading.Lock) -> None:
+    # A quarter second: the index is written at the end of a theme switch,
+    # and the tabs repaint once this sees it. Three stat() calls a tick.
     while True:
-        time.sleep(1.0)
+        time.sleep(0.25)
+        build.lazy_idle()
         stamp = index.stamp()
         if any(stamp) and stamp != index.mtime:
-            time.sleep(0.2)  # let an in-progress rewrite land
+            time.sleep(0.05)  # let an in-progress rewrite land
             with lock:
                 index.load()
                 message = index.message()

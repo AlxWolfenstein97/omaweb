@@ -322,7 +322,9 @@ def cmd_sync(args: argparse.Namespace) -> int:
     Dark Reader cannot be configured from outside, so when its colors change
     and Dark Reader is installed, say so once.
     """
-    index = build.apply(quiet=True, no_fetch=True)
+    # Lazy: when this bundle has been built once, nothing compiles now; each
+    # style compiles the first time a page asks for it (the native host).
+    index = build.apply(quiet=True, no_fetch=True, lazy=True)
     # Copies installed before 1.1.5 never update by themselves; fix them once,
     # quietly, when the build is newer and sudo needs no password.
     try:

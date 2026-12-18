@@ -176,13 +176,16 @@ touched.
   the style only colors (checked logged in, chat list and an open chat).
 - **Theme switches work offline.** The styles are downloaded once and checked
   for updates at most once a week, after `omarchy update`.
-- **Theme switches are quick.** A theme built before comes back from the
-  cache in a fifth of a second. One never built takes about two seconds on a
-  few cores at low priority (it was six seconds on all of them): the styles
-  compile in a handful of long-lived compilers, icon filter colors and the
-  safety scan are remembered between builds. Open tabs repaint the ones in
-  view first, then the rest one at a time; sleeping tabs wait until opened
-  (1.7.26).
+- **Theme switches are quick.** A switch compiles nothing: which sites each
+  style covers is the same for every palette, so the new theme's index is
+  written at once (about 0.4 s for a theme never used, 0.1 s for one used
+  before; it was six seconds on every core). The native host compiles a
+  style the first time a page asks for it (a fifth of a second for the
+  first, then a fiftieth each) and keeps it. Open tabs repaint the ones in
+  view first, then the rest one at a time; sleeping tabs wait until opened.
+  A full build (`omaweb apply`, the first after a new Catppuccin bundle)
+  compiles everything in a few long-lived compilers, with icon filter colors
+  and the safety scan remembered between builds (1.7.26, 1.7.27).
 - **A style broken by a site's redesign** gets fixed upstream by Catppuccin.
   Turn it off with `omaweb disable <style>` until then; the reader takes
   that site over.
