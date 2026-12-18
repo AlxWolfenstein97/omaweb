@@ -586,6 +586,17 @@ LIGHT_DARK = (r"/^light-dark\(\s*([a-z]+(\(.*\))?),\s*([a-z]+(\(.*\))?)\s*\)$/",
 LIGHT_HALF = re.compile(r"(const schemeColor = )isSystemDarkModeEnabled\(\)\s*\?\s*match\[3\]\s*:\s*match\[1\];")
 
 
+# A color built from variables (rgb(var(--r) var(--g) var(--b)), hsl(var(--h)
+# ...)) Dark Reader fills in from the variables' values and then recolors;
+# it only knows rgb() and hsl() for that. Others built the same way
+# (IPS forums: oklch(calc(19% + 19% * var(--i-base-l)) ...)) went through
+# untouched, so on a light theme their dark page stayed dark under bars the
+# reader had made light. The modern color functions take the same path; the
+# canvas Dark Reader reads them with takes calc() inside them. Optional.
+CONSTRUCTED = (r"value.match(/^\s*(rgb|hsl)a?\(/)",
+               r"value.match(/^\s*(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/)")
+
+
 def patch_script(text: str) -> tuple[str, bool]:
     """Dark Reader's engine with the accent patch, and whether it applied."""
     if any(text.count(anchor) != 1 for anchor in PATCH_TARGETS.values()):
@@ -593,6 +604,8 @@ def patch_script(text: str) -> tuple[str, bool]:
     if text.count(LIGHT_DARK[0]) == 1:
         text = text.replace(*LIGHT_DARK)
     text = LIGHT_HALF.sub(r"\1match[1];", text, count=1)
+    if text.count(CONSTRUCTED[0]) == 1:
+        text = text.replace(*CONSTRUCTED)
     for kind, anchor in PATCH_TARGETS.items():
         name = anchor.split("(")[0].split()[-1]
         inner = f"__omaweb{name}"

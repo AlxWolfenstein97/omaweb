@@ -281,7 +281,11 @@ longer story of the family.
    left as written: a gradient clipped to the letters (`background-clip:
    text`) is converted as text, not as a background, and a color written
    beside a variable in a `background` is converted like any other
-   background color.
+   background color. From 1.7.22, a color built from variables in
+   `oklch()`, `lab()` and the other modern color functions is filled in and
+   converted the way Dark Reader already does `rgb()` and `hsl()` (IPS
+   forums build their whole palette that way; on a light theme the page
+   stayed dark under bars made light).
 
 5. **Fixes,** from
    [omaweb-fixes](https://github.com/AlxWolfenstein97/omaweb-fixes), kept
