@@ -206,20 +206,17 @@ def cmd_reset(args: argparse.Namespace) -> int:
         return 1
 
     cfg = config.load()
-    _, out, extra = _darkreader_write(index, cfg, args.path)
     if args.json:
         _print_json({
             "clearedOverrides": overrides,
             "clearedUnthemed": unthemed,
             "changed": True,
-            "settings": str(out),
-            "visible": str(extra) if extra else None,
         })
         return 0
     print(f"omaweb: cleared {len(overrides)} style override(s) and "
           f"{len(unthemed)} Dark Reader opt-out(s)")
     print("omaweb: every style is enabled again; reload open pages")
-    _tell_reader(out, extra)
+    _tell_reader()
     return 0
 
 
@@ -270,23 +267,6 @@ def cmd_match(args: argparse.Namespace) -> int:
     return 0
 
 
-def _darkreader_write(index: dict, cfg: dict, path: str | None,
-                      *, asked: bool = False) -> tuple[dict, Path, Path | None]:
-    settings = darkreader.build_settings(index, cfg)
-    out = darkreader.write_settings(settings)
-    if path:
-        extra = Path(path).expanduser()
-        util.write_json(extra, settings)
-    elif asked or _dark_reader_installed():
-        # The visible copy (Downloads by default) is only for Dark Reader's
-        # file picker: without Dark Reader, nothing goes outside OmaWeb's
-        # own folders.
-        extra = darkreader.visible_export(cfg)
-    else:
-        extra = None
-    return settings, out, extra
-
-
 def _darkreader_covered(index: dict, site: str, *, enabled_only: bool = True) -> list[str]:
     """OmaWeb styles that paint ``site`` (enabled ones by default)."""
     urls = [site] if "://" in site else [
@@ -310,20 +290,10 @@ def _style_patterns(index: dict, style_id: str) -> list[str]:
     return patterns
 
 
-def _tell_reader(out: Path, extra: Path | None) -> None:
-    """After a per-site change: OmaWeb's own reader follows by itself; the
-    Dark Reader extension needs the file imported again."""
+def _tell_reader() -> None:
+    """After a per-site change: OmaWeb's reader follows by itself."""
     if reader.engines()["reader"]:
         print("omaweb: OmaWeb's reader follows; open tabs repaint in a second or two")
-        return
-    print(f"omaweb: Dark Reader settings: {out}")
-    if extra and extra != out:
-        print(f"omaweb: copy: {extra}")
-    print("omaweb: import it in Dark Reader → Settings → Advanced → Import Settings")
-
-
-def _dark_reader_installed() -> bool:
-    return reader.dark_reader_installed()
 
 
 def _notify(title: str, body: str) -> None:
@@ -332,35 +302,17 @@ def _notify(title: str, body: str) -> None:
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
-    """What a theme switch runs: rebuild, then refresh the Dark Reader file.
-
-    The extension repaints open tabs by itself once the index is rewritten.
-    Dark Reader cannot be configured from outside, so when its colors change
-    and Dark Reader is installed, say so once.
-    """
+    """What a theme switch runs: rebuild; the extension repaints open tabs by
+    itself once the index is rewritten."""
     # Lazy: when this bundle has been built once, nothing compiles now; each
     # style compiles the first time a page asks for it (the native host).
-    index = build.apply(quiet=True, no_fetch=True, lazy=True)
+    build.apply(quiet=True, no_fetch=True, lazy=True)
     # A newer plugin repacks the extension here; the browsers fetch it from
     # their update_url.
     try:
         webext.build()
     except Exception:
         pass
-    cfg = config.load()
-    before = util.read_json(darkreader.settings_path(), None)
-    settings = darkreader.build_settings(index, cfg)
-    out = darkreader.write_settings(settings)
-    # The visible copy is only for importing, so it is written only when
-    # Dark Reader is installed: no stray file in Downloads otherwise.
-    if not _dark_reader_installed() or reader.engines(cfg)["reader"]:
-        return 0
-    copy = darkreader.visible_export(cfg) or out
-    if before is not None and before != settings and not args.no_notify:
-        where = str(copy).replace(str(util.home()), "~", 1)
-        _notify("Dark Reader colors changed",
-                f"Import {where} in Dark Reader → Settings → Advanced → "
-                "Import Settings to match the new theme.")
     return 0
 
 
@@ -417,22 +369,6 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
     cfg = config.load()
     index = _index_or_build()
 
-    if action == "copy-to":
-        if args.off:
-            cfg["darkreader"]["copyTo"] = ""
-        elif args.path:
-            cfg["darkreader"]["copyTo"] = args.path
-        elif args.default:
-            cfg["darkreader"]["copyTo"] = config.DEFAULT_COPY_TO
-        if args.off or args.path or args.default:
-            config.save(cfg)
-            darkreader.visible_export(cfg)
-        target = darkreader.copy_path(cfg)
-        print(f"omaweb: Dark Reader settings: {darkreader.settings_path()}")
-        print("omaweb: importable copy: " + (str(target) if target else
-              "off (import the file above; in the picker, Ctrl+L and type its path)"))
-        return 0
-
     if action == "list":
         sites = darkreader.user_patterns(cfg)
         if args.json:
@@ -445,22 +381,6 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
             print("omaweb: no Dark Reader opt-outs; only covered sites are disabled")
         return 0
 
-    if action == "export":
-        settings, out, extra = _darkreader_write(index, cfg, args.path, asked=True)
-        if args.json:
-            _print_json(settings)
-            return 0
-        covered = len(darkreader.covered_patterns(index))
-        unthemed = len(darkreader.user_patterns(cfg))
-        print(f"omaweb: Dark Reader settings: {out}")
-        if extra and extra != out:
-            print(f"omaweb: copy: {extra}")
-        print(f"omaweb: {len(settings['disabledFor'])} site pattern(s) disabled in"
-              f" Dark Reader ({covered} covered, {unthemed} unthemed)")
-        print("omaweb: import it in Dark Reader → Settings → Advanced → Import Settings")
-        print("omaweb: run this again after a theme switch; the import applies live")
-        return 0
-
     site = args.site.strip()
     pattern = darkreader.normalize_pattern(site)
     if not pattern:
@@ -471,18 +391,15 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
     if action == "unthemed" and args.remove:
         config.set_unthemed(pattern, False)
         cfg = config.load()
-        _, out, extra = _darkreader_write(index, cfg, args.path)
         if args.json:
             _print_json({
                 "site": pattern,
                 "removed": True,
                 "unthemed": darkreader.user_patterns(cfg),
-                "settings": str(out),
-                "visible": str(extra) if extra else None,
             })
             return 0
-        print(f"omaweb: removed {pattern} from the Dark Reader opt-outs")
-        _tell_reader(out, extra)
+        print(f"omaweb: {pattern} is themed again")
+        _tell_reader()
         return 0
 
     if action == "restore":
@@ -498,7 +415,6 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
             build.apply(quiet=True, no_fetch=True)
             index = build.load_index()
         cfg = config.load()
-        _, out, extra = _darkreader_write(index, cfg, args.path)
         if args.json:
             _print_json({
                 "site": pattern,
@@ -506,8 +422,6 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
                 "restoredStyles": restored,
                 "coveredStyles": covering,
                 "unthemed": darkreader.user_patterns(cfg),
-                "settings": str(out),
-                "visible": str(extra) if extra else None,
             })
             return 0
         if restored:
@@ -517,7 +431,7 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
             print(f"omaweb: {len(covering)} OmaWeb style(s) already enabled for {pattern}")
         else:
             print(f"omaweb: no OmaWeb style covers {pattern}")
-        _tell_reader(out, extra)
+        _tell_reader()
         return 0
 
     covering = _darkreader_covered(index, site)
@@ -533,7 +447,6 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
     else:
         config.set_unthemed(pattern, True)
     cfg = config.load()
-    _, out, extra = _darkreader_write(index, cfg, args.path)
 
     if args.json:
         _print_json({
@@ -541,8 +454,6 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
             "action": action,
             "disabledStyles": covering,
             "unthemed": darkreader.user_patterns(cfg),
-            "settings": str(out),
-            "visible": str(extra) if extra else None,
         })
         return 0
 
@@ -553,10 +464,10 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
     for style_id, count in broad:
         print(f"omaweb: note: {style_id} also covers {count - 1} other site pattern(s)")
     if action == "take":
-        print(f"omaweb: Dark Reader now owns {pattern}")
+        print(f"omaweb: OmaWeb's reader now paints {pattern}")
     else:
-        print(f"omaweb: {pattern} stays unthemed; Dark Reader is off there")
-    _tell_reader(out, extra)
+        print(f"omaweb: {pattern} stays unthemed; neither engine paints it")
+    _tell_reader()
     return 0
 
 
@@ -792,7 +703,6 @@ def cmd_status(args: argparse.Namespace) -> int:
         colors, _text = palette.read_colors()
         theme = {"name": util.theme_name() or "unknown",
                  "mode": palette.theme_mode(colors, "dark") if colors else None}
-    dr_path = darkreader.settings_path()
     dr_unthemed = darkreader.user_patterns(cfg)
     ext = webext.status()
     if args.json:
@@ -800,8 +710,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             "version": util.VERSION,
             "theme": theme,
             "counts": counts,
-            "darkreader": {"path": str(dr_path), "exists": dr_path.exists(),
-                           "unthemed": dr_unthemed},
+            "darkreader": {"unthemed": dr_unthemed},
             "engines": _engine_report(cfg),
             "extension": ext,
             "bundle": bundle.age_days(),
@@ -829,10 +738,8 @@ def cmd_status(args: argparse.Namespace) -> int:
           f"{'on' if engines['reader'] else 'off'}"
           + (f" (Dark Reader {engines['readerVersion']})" if engines["readerVersion"] else "")
           + " — omaweb engine")
-    print(f"darkreader: {dr_path} "
-          f"({'present' if dr_path.exists() else 'missing — run: omaweb darkreader export'})")
     if dr_unthemed:
-        print(f"unthemed: {', '.join(dr_unthemed)} (Dark Reader off)")
+        print(f"unthemed: {', '.join(dr_unthemed)} (no style, no reader)")
     print(f"config:  {util.config_path()}")
     return 0
 
@@ -971,7 +878,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_apply)
 
     p = sub.add_parser("sync", help="theme-switch step: rebuild and refresh Dark Reader's file")
-    p.add_argument("--no-notify", action="store_true")
     p.set_defaults(func=cmd_sync)
 
     p = sub.add_parser("refresh", help="fetch a newer Catppuccin bundle and rebuild if it changed")
@@ -1037,8 +943,6 @@ def build_parser() -> argparse.ArgumentParser:
                    help="show what would be cleared")
     p.add_argument("--yes", action="store_true", help="do not ask")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--path", default=None,
-                   help="also write to FILE (default ~/Downloads/omaweb-darkreader.json)")
     p.set_defaults(func=cmd_reset)
 
     p = sub.add_parser("address", help="point a style at your own address too (a NAS, a local app)")
@@ -1056,40 +960,24 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_match)
 
-    p = sub.add_parser("darkreader", help="generate and manage Dark Reader settings")
+    p = sub.add_parser("darkreader", help="per site: the reader instead of a style, the style back, or neither")
     dr = p.add_subparsers(dest="action", required=True)
 
-    d = dr.add_parser("export", help="write settings JSON for the current theme")
-    d.add_argument("--json", action="store_true")
-    d.add_argument("--path", default=None,
-                   help="also write to FILE (default ~/Downloads/omaweb-darkreader.json)")
-
-    t = dr.add_parser("take", help="let Dark Reader theme a site OmaWeb covers")
+    t = dr.add_parser("take", help="let the reader paint a site a Catppuccin style covers")
     t.add_argument("site", help="host, host/path or URL")
     t.add_argument("--json", action="store_true")
-    t.add_argument("--path", default=None,
-                   help="also write to FILE (default ~/Downloads/omaweb-darkreader.json)")
 
     u = dr.add_parser("unthemed",
-                      help="leave a site unthemed: no Catppuccin, no Dark Reader")
+                      help="leave a site unthemed: no style, no reader")
     u.add_argument("site", help="host, host/path or URL")
     u.add_argument("--remove", action="store_true",
-                   help="let Dark Reader theme the site again")
+                   help="theme the site again")
     u.add_argument("--json", action="store_true")
-    u.add_argument("--path", default=None,
-                   help="also write to FILE (default ~/Downloads/omaweb-darkreader.json)")
 
     r = dr.add_parser("restore",
-                      help="bring Catppuccin back on a site and re-export Dark Reader")
+                      help="bring the Catppuccin style back on a site")
     r.add_argument("site", help="host, host/path or URL")
     r.add_argument("--json", action="store_true")
-    r.add_argument("--path", default=None,
-                   help="also write to FILE (default ~/Downloads/omaweb-darkreader.json)")
-
-    c = dr.add_parser("copy-to", help="where the importable copy goes (default ~/Downloads)")
-    c.add_argument("path", nargs="?", help="new location for the copy")
-    c.add_argument("--off", action="store_true", help="no copy; import the file in ~/.local/share")
-    c.add_argument("--default", action="store_true", help="back to ~/Downloads")
 
     lst = dr.add_parser("list", help="list sites kept unthemed")
     lst.add_argument("--json", action="store_true")

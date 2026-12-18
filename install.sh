@@ -58,6 +58,9 @@ index="$data_home/omaweb/index.json"
 
 mkdir -p "$state" "$hooks_root/theme-set.d" "$hooks_root/post-update.d"
 rm -f "$state/uninstalled" 2>/dev/null || true
+# Before 1.7.33 OmaWeb wrote Dark Reader extension settings here; nothing
+# reads them now.
+rm -f "$data_home/omaweb/darkreader.json" 2>/dev/null || true
 chmod 755 "$here/bin/omaweb" "$here/bin/omaweb-host" \
   "$here/omarchy/theme-set-hook" "$here/omarchy/post-update-hook" 2>/dev/null || true
 

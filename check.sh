@@ -219,7 +219,7 @@ check(config.normalize({"probe": {"urls": {}}, "extraSites": []})
       == {"version": 1, "theme": "auto", "overrides": {}, "addresses": {},
           "engines": {"styles": True, "reader": "auto", "fixes": True, "remap": "auto",
                       "modes": "theme", "paused": False},
-          "darkreader": {"unthemed": [], "copyTo": config.DEFAULT_COPY_TO}},
+          "darkreader": {"unthemed": []}},
       "config drops probe and extra sites")
 check(config.normalize({"engines": {"styles": "off", "reader": "on"}})["engines"]
       == {"styles": False, "reader": True, "fixes": True, "remap": "auto",
@@ -493,119 +493,51 @@ check(config.is_enabled({}, "chatgpt"), "config: styles are on by default")
 check(not config.is_enabled({"overrides": {"chatgpt": False}}, "chatgpt"),
       "config: an explicit override still opts out")
 
-dr = darkreader.build_settings(index)
-check(dr["schemeVersion"] == 2, "darkreader: current scheme version")
-check(dr["enabled"] and dr["enabledByDefault"], "darkreader: enabled by default")
-check(dr["theme"]["engine"] == "dynamicTheme", "darkreader: dynamic engine")
-check(dr["theme"]["mode"] == 1, "darkreader: dark theme -> dark mode")
-check(dr["theme"]["darkSchemeBackgroundColor"] == index["theme"]["roles"]["base"],
-      "darkreader: background follows the theme")
-check(dr["theme"]["darkSchemeTextColor"] == index["theme"]["roles"]["text"],
-      "darkreader: text follows the theme")
-check(dr["theme"]["selectionColor"] == index["theme"]["roles"]["muted"],
-      "darkreader: selection follows the theme's muted shade")
-check(dr["theme"]["styleSystemControls"] is True,
-      "darkreader: native controls follow the dark theme")
-check(dr["detectDarkTheme"] is True, "darkreader: native dark sites are detected")
-check("claude.ai" not in dr["disabledFor"],
-      "darkreader: a disabled style is not disabled")
-check(any(p.startswith("/") and "github.com" in p for p in dr["disabledFor"]),
-      "darkreader: regexp matches are carried over")
 check(darkreader.site_patterns([{"type": "domain", "value": "*.example.com"}])
       == ["example.com"], "darkreader: domain wildcard becomes a host")
 check(darkreader.site_patterns([{"type": "prefix", "value": "https://go.dev/tour/"}])
       == ["go.dev/tour"], "darkreader: prefix keeps its path")
 check(darkreader.site_patterns([{"type": "regexp", "value": r"^https?://example\..*"}])
       == [r"/^https?://example\..*/"], "darkreader: regexp is wrapped")
-check(dr["disabledFor"] == sorted(dr["disabledFor"]),
-      "darkreader: patterns are sorted")
 check(darkreader.normalize_pattern("https://example.com/path/") == "example.com/path",
       "darkreader: URL normalizes to host/path")
 check(darkreader.normalize_pattern(r"/^https?://example\./") == r"/^https?://example\./",
       "darkreader: regexp pattern is preserved")
-dr_user = darkreader.build_settings(
-    index, {"darkreader": {"unthemed": ["unthemed.test"]}})
-check("unthemed.test" in dr_user["disabledFor"],
-      "darkreader: user opt-out is disabled")
-check(dr_user["disabledFor"] == sorted(dr_user["disabledFor"]),
-      "darkreader: opt-out list is sorted")
-dr_path = darkreader.write_settings(dr)
-check(dr_path.exists(), "darkreader: canonical settings written")
-check(json.loads(dr_path.read_text())["theme"]["mode"] == 1,
-      "darkreader: canonical settings parse")
 
 PY
 
-note "dark reader export"
-if "$bin" darkreader export --json >"$tmp/darkreader.json"; then
-  if python3 -c '
-import json, sys
-d = json.load(open(sys.argv[1]))
-sys.exit(0 if d["theme"]["engine"] == "dynamicTheme" and d["disabledFor"] else 1)
-' "$tmp/darkreader.json"; then
-    ok "darkreader export --json"
-  else
-    bad "darkreader export --json is missing settings"
-  fi
-else
-  bad "darkreader export --json"
-fi
-if "$bin" darkreader export --path "$tmp/darkreader-path.json" >/dev/null; then
-  ok "darkreader export --path"
-else
-  bad "darkreader export --path"
-fi
-if [[ -s $tmp/darkreader-path.json ]]; then
-  ok "darkreader --path file"
-else
-  bad "darkreader --path file missing"
-fi
-
-note "dark reader copy on theme switch"
+note "no Dark Reader settings file"
 fakehome="$tmp/home"
 mkdir -p "$fakehome/Downloads"
-HOME=$fakehome "$bin" sync --no-notify >/dev/null 2>&1
-if [[ ! -e $fakehome/Downloads/omaweb-darkreader.json ]]; then
-  ok "no Downloads copy without Dark Reader"
-else
-  bad "sync wrote a Downloads copy with no Dark Reader installed"
-fi
 drdir="$XDG_CONFIG_HOME/google-chrome/Default/Extensions/eimadpbcbfnmbkopoojfekhnkhdbieeh"
 mkdir -p "$drdir"
-HOME=$fakehome "$bin" sync --no-notify >/dev/null 2>&1
-if [[ -s $fakehome/Downloads/omaweb-darkreader.json ]]; then
-  ok "Downloads copy written once Dark Reader is installed"
+HOME=$fakehome "$bin" sync >/dev/null 2>&1
+if [[ ! -e $fakehome/Downloads/omaweb-darkreader.json && ! -e $XDG_DATA_HOME/omaweb/darkreader.json ]]; then
+  ok "a theme switch writes no Dark Reader settings, even with Dark Reader installed"
 else
-  bad "no Downloads copy with Dark Reader installed"
+  bad "a theme switch still writes Dark Reader settings"
 fi
-rm -f "$fakehome/Downloads/omaweb-darkreader.json"
-HOME=$fakehome "$bin" darkreader copy-to --off >/dev/null
-HOME=$fakehome "$bin" sync --no-notify >/dev/null 2>&1
-if [[ ! -e $fakehome/Downloads/omaweb-darkreader.json && -s $XDG_DATA_HOME/omaweb/darkreader.json ]]; then
-  ok "copy-to --off keeps only the hidden copy"
+if ! "$bin" darkreader export >/dev/null 2>&1 && ! "$bin" darkreader copy-to >/dev/null 2>&1; then
+  ok "darkreader export and copy-to are gone"
 else
-  bad "copy-to --off still wrote a visible copy"
+  bad "darkreader export or copy-to still answer"
 fi
-HOME=$fakehome "$bin" darkreader copy-to --default >/dev/null
 rm -rf "$drdir" "$fakehome"
 
 note "dark reader site handoff"
-if "$bin" darkreader take github.com --json --path "$tmp/dr-take-settings.json" \
+if "$bin" darkreader take github.com --json \
     >"$tmp/dr-take.json"; then
   ok "darkreader take"
 else
   bad "darkreader take"
 fi
-python3 - "$tmp/dr-take.json" "$XDG_CONFIG_HOME/omaweb/config.json" \
-  "$tmp/dr-take-settings.json" <<'PY' || fail=1
+python3 - "$tmp/dr-take.json" "$XDG_CONFIG_HOME/omaweb/config.json" <<'PY' || fail=1
 import json, sys
 take = json.load(open(sys.argv[1]))
 cfg = json.load(open(sys.argv[2]))
-dr = json.load(open(sys.argv[3]))
 assert "github" in take["disabledStyles"], take
 assert cfg["overrides"]["github"] is False, cfg
 assert take["unthemed"] == [], take
-assert not any("github.com" == p or "github.com" in p for p in dr["disabledFor"]), dr
 PY
 if "$bin" match --all https://github.com | grep -q 'github.*(disabled)'; then
   ok "match --all finds the disabled style"
@@ -613,41 +545,35 @@ else
   bad "match --all missed the disabled style"
 fi
 if "$bin" darkreader restore github.com --json \
-    --path "$tmp/dr-restore-settings.json" >"$tmp/dr-restore.json"; then
+    >"$tmp/dr-restore.json"; then
   ok "darkreader restore"
 else
   bad "darkreader restore"
 fi
-python3 - "$tmp/dr-restore.json" "$XDG_CONFIG_HOME/omaweb/config.json" \
-  "$tmp/dr-restore-settings.json" <<'PY' || fail=1
+python3 - "$tmp/dr-restore.json" "$XDG_CONFIG_HOME/omaweb/config.json" <<'PY' || fail=1
 import json, sys
 restored = json.load(open(sys.argv[1]))
 cfg = json.load(open(sys.argv[2]))
-dr = json.load(open(sys.argv[3]))
 assert "github" in restored["restoredStyles"], restored
 assert cfg["overrides"]["github"] is True, cfg
-assert any("github.com" in p for p in dr["disabledFor"]), dr
 PY
 if "$bin" match https://github.com | grep -q '^github'; then
   ok "restored style matches again"
 else
   bad "restored style still missing"
 fi
-if "$bin" darkreader unthemed unthemed.test --json --path "$tmp/dr-unthemed-settings.json" \
+if "$bin" darkreader unthemed unthemed.test --json \
     >"$tmp/dr-unthemed.json"; then
   ok "darkreader unthemed"
 else
   bad "darkreader unthemed"
 fi
-python3 - "$tmp/dr-unthemed.json" "$XDG_CONFIG_HOME/omaweb/config.json" \
-  "$tmp/dr-unthemed-settings.json" <<'PY' || fail=1
+python3 - "$tmp/dr-unthemed.json" "$XDG_CONFIG_HOME/omaweb/config.json" <<'PY' || fail=1
 import json, sys
 unthemed = json.load(open(sys.argv[1]))
 cfg = json.load(open(sys.argv[2]))
-dr = json.load(open(sys.argv[3]))
 assert unthemed["unthemed"] == ["unthemed.test"], unthemed
 assert cfg["darkreader"]["unthemed"] == ["unthemed.test"], cfg
-assert "unthemed.test" in dr["disabledFor"], dr
 PY
 if "$bin" darkreader list --json | python3 -c '
 import json, sys
@@ -659,26 +585,23 @@ else
   bad "darkreader list"
 fi
 if "$bin" darkreader unthemed unthemed.test --remove --json \
-    --path "$tmp/dr-theme-again-settings.json" >"$tmp/dr-theme-again.json"; then
+    >"$tmp/dr-theme-again.json"; then
   ok "darkreader unthemed --remove"
 else
   bad "darkreader unthemed --remove"
 fi
-python3 - "$tmp/dr-theme-again.json" "$XDG_CONFIG_HOME/omaweb/config.json" \
-  "$tmp/dr-theme-again-settings.json" <<'PY' || fail=1
+python3 - "$tmp/dr-theme-again.json" "$XDG_CONFIG_HOME/omaweb/config.json" <<'PY' || fail=1
 import json, sys
 removed = json.load(open(sys.argv[1]))
 cfg = json.load(open(sys.argv[2]))
-dr = json.load(open(sys.argv[3]))
 assert removed["removed"] is True, removed
 assert cfg["darkreader"]["unthemed"] == [], cfg
-assert "unthemed.test" not in dr["disabledFor"], dr
 PY
 
 note "reset exclusions"
-"$bin" darkreader take github.com --json --path "$tmp/reset-take.json" >/dev/null
+"$bin" darkreader take github.com --json >/dev/null
 "$bin" darkreader unthemed unthemed.test --json \
-  --path "$tmp/reset-unthemed.json" >/dev/null
+  >/dev/null
 if "$bin" reset --dry-run --json | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
@@ -689,22 +612,18 @@ sys.exit(0 if d.get("dryRun") and d["clearedOverrides"].get("github") is False
 else
   bad "reset --dry-run"
 fi
-if "$bin" reset --yes --json --path "$tmp/reset-settings.json" >"$tmp/reset.json"; then
+if "$bin" reset --yes --json >"$tmp/reset.json"; then
   ok "reset"
 else
   bad "reset"
 fi
-python3 - "$tmp/reset.json" "$XDG_CONFIG_HOME/omaweb/config.json" \
-  "$tmp/reset-settings.json" <<'PY' || fail=1
+python3 - "$tmp/reset.json" "$XDG_CONFIG_HOME/omaweb/config.json" <<'PY' || fail=1
 import json, sys
 cleared = json.load(open(sys.argv[1]))
 cfg = json.load(open(sys.argv[2]))
-dr = json.load(open(sys.argv[3]))
 assert cleared["clearedOverrides"].get("github") is False, cleared
 assert cfg["overrides"] == {}, cfg
 assert cfg["darkreader"]["unthemed"] == [], cfg
-assert any("github.com" in p for p in dr["disabledFor"]), dr
-assert "unthemed.test" not in dr["disabledFor"], dr
 PY
 if "$bin" match https://github.com | grep -q '^github'; then
   ok "reset re-enabled the style"
@@ -908,21 +827,13 @@ check(index["theme"]["mode"] == "light", "theme is light")
 host = Index()
 host.load()
 check(host.css("s/github/0.css").strip(), "enabled style still has css")
-dr = darkreader.build_settings(index)
-check(dr["theme"]["mode"] == 0, "darkreader: light theme -> light mode")
-check(dr["theme"]["lightSchemeBackgroundColor"] == index["theme"]["roles"]["base"],
-      "darkreader: light background follows the theme")
-check(dr["theme"]["lightSchemeTextColor"] == index["theme"]["roles"]["text"],
-      "darkreader: light text follows the theme")
-check(dr["theme"]["styleSystemControls"] is False,
-      "darkreader: native controls follow the light theme")
 PY
 
 note "lazy theme switch"
 # A switch (sync) to a palette not built before compiles nothing: the host
 # compiles a style when a page first asks, and it matches a full build.
 sed -i 's/^accent = .*/accent = "#d20f39"/' "$OMAWEB_THEME_DIR/colors.toml"
-if OMAWEB_THEME_NAME="omaweb-check-lazy" "$bin" sync --no-notify >/dev/null 2>&1; then ok "sync (new palette)"; else bad "sync (new palette)"; fi
+if OMAWEB_THEME_NAME="omaweb-check-lazy" "$bin" sync >/dev/null 2>&1; then ok "sync (new palette)"; else bad "sync (new palette)"; fi
 python3 - "$XDG_DATA_HOME/omaweb" "$here" <<'PY' || fail=1
 import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
@@ -1088,29 +999,6 @@ try:
     check(not reader.engines()["paused"], "resume")
 finally:
     config.save(before)
-PY
-
-note "nothing outside OmaWeb's folders without Dark Reader"
-python3 - "$here" <<'PY' || fail=1
-import sys, tempfile, pathlib
-sys.path.insert(0, sys.argv[1] + "/lib")
-from omaweb import build, cli, config, reader
-index = build.load_index()
-cfg = config.load()
-spot = pathlib.Path(tempfile.mkdtemp()) / "copy.json"
-cfg.setdefault("darkreader", {})["copyTo"] = str(spot)
-real = reader.dark_reader_installed
-reader.dark_reader_installed = lambda: False
-try:
-    _, _, extra = cli._darkreader_write(index, cfg, None)
-    a = extra is None and not spot.exists()
-    _, _, extra = cli._darkreader_write(index, cfg, None, asked=True)
-    b = spot.exists()
-finally:
-    reader.dark_reader_installed = real
-print(("  ok   " if a else "  FAIL ") + "a per-site change writes no visible copy without Dark Reader")
-print(("  ok   " if b else "  FAIL ") + "omaweb darkreader export still writes it")
-raise SystemExit(0 if a and b else 1)
 PY
 
 note "root"

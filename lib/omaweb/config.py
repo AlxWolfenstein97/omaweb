@@ -36,19 +36,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "engines": {"styles": True, "reader": "auto", "fixes": True, "remap": "auto",
                 "modes": "theme", "paused": False},
     "darkreader": {
-        # Where the importable copy goes: Dark Reader's file picker hides
-        # dot folders, so the default is Downloads. "" keeps only the copy in
-        # ~/.local/share/omaweb/darkreader.json.
-        "copyTo": "~/Downloads/omaweb-darkreader.json",
-        # Sites that should stay unthemed even though no OmaWeb style paints
-        # them.  These are merged into the generated Dark Reader disabledFor
-        # list, so the opt-out survives every settings import.
+        # Sites neither the styles nor the reader paint.
         "unthemed": [],
     },
 }
 
-
-DEFAULT_COPY_TO = "~/Downloads/omaweb-darkreader.json"
 
 
 def default_config() -> dict[str, Any]:
@@ -86,9 +78,6 @@ def normalize(raw: Any) -> dict[str, Any]:
             if value and value not in unthemed:
                 unthemed.append(value)
 
-    copy_to = dr.get("copyTo") if isinstance(dr, dict) else None
-    copy_to = copy_to.strip() if isinstance(copy_to, str) else DEFAULT_COPY_TO
-
     eng = raw.get("engines") if isinstance(raw.get("engines"), dict) else {}
     styles = util.truthy(eng.get("styles", True))
     fixes_on = util.truthy(eng.get("fixes", True))
@@ -106,7 +95,7 @@ def normalize(raw: Any) -> dict[str, Any]:
         "addresses": addresses,
         "engines": {"styles": styles, "reader": reader, "fixes": fixes_on, "remap": remap,
                     "modes": modes, "paused": paused},
-        "darkreader": {"unthemed": unthemed, "copyTo": copy_to},
+        "darkreader": {"unthemed": unthemed},
     }
 
 

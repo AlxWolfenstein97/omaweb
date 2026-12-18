@@ -1,45 +1,18 @@
-"""Generate a Dark Reader settings file from the live Omarchy theme.
+"""Site patterns and colors for OmaWeb's own reader (Dark Reader's engine).
 
-Dark Reader is an optional second engine for pages that no OmaWeb style
-covers.  OmaWeb does **not** drive it: Dark Reader keeps its settings in its
-own extension storage, has no external control API, and only accepts messages
-from its own UI pages.  The supported integration is therefore a settings JSON
-file that the user imports in Dark Reader (Settings → Advanced → Import
-Settings).  The import applies live, with no browser restart.
-
-The file is generated from the same ``index.json`` that feeds the asset
-extension:
-
-* ``darkScheme*`` / ``lightScheme*``, ``selectionColor`` and
-  ``scrollbarColor`` come from the active theme's roles.  Selection uses the
-  theme's raw muted shade, which is what Catppuccin's own Dark Reader recipe
-  maps to surface2;
-* ``disabledFor`` lists the sites that an enabled OmaWeb style already paints,
-  so Dark Reader does not double-theme them; duplicate entries and paths
-  already covered by a bare host are collapsed;
-* regexp matches are carried over as Dark Reader regexp patterns rather than
-  widened to a whole host, and path prefixes keep their path.
-
-Dark Reader has no way to watch Omarchy's theme, so this file must be
-regenerated and imported again after a theme switch.  That is the same model as
-Catppuccin's manual Dark Reader recipe, but the colours come from the live
-theme instead of being copied by hand.
+``reader.py`` uses these to tell the engine where it may paint (sites the
+user keeps unthemed, from ``user_patterns``) and in which colors
+(``_scheme``, from the active theme's roles), and the CLI uses
+``normalize_pattern`` and ``site_patterns`` for ``omaweb darkreader take /
+restore / unthemed``. OmaWeb no longer writes settings for the separate Dark
+Reader extension.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import util
-
-
-SETTINGS_NAME = "omaweb-darkreader.json"
-
-# Dark Reader's current settings schema version.  A lower value makes the
-# extension run its old site-list migrations on the next load.
-SCHEME_VERSION = 2
 
 # Dark Reader's own defaults, used for the scheme that the active theme does
 # not provide.  They only matter if the user flips Dark Reader's light/dark
@@ -174,21 +147,6 @@ def _scheme(theme: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def covered_patterns(index: dict[str, Any]) -> list[str]:
-    """Sites that enabled OmaWeb styles already paint."""
-    patterns: list[str] = []
-    for style in index.get("styles") or []:
-        if not isinstance(style, dict) or not style.get("enabled"):
-            continue
-        for block in style.get("blocks") or []:
-            if not isinstance(block, dict):
-                continue
-            for pattern in site_patterns(block.get("matches") or []):
-                if pattern not in patterns:
-                    patterns.append(pattern)
-    return sorted(patterns)
-
-
 def user_patterns(cfg: dict[str, Any] | None) -> list[str]:
     """Sites the user explicitly wants left unthemed.
 
@@ -203,96 +161,3 @@ def user_patterns(cfg: dict[str, Any] | None) -> list[str]:
         if pattern and pattern not in patterns:
             patterns.append(pattern)
     return patterns
-
-
-def _reduce_patterns(patterns: list[str]) -> list[str]:
-    """Sorted, de-duplicated ``disabledFor`` with redundant paths removed.
-
-    Dark Reader matches a bare ``host`` pattern for the whole host, so a
-    ``host/path`` entry adds nothing once that host is already disabled.
-    Path-only coverage (no bare host) is kept, as are regexps.
-    """
-    unique = {str(p).strip() for p in patterns if str(p).strip()}
-    hosts = {p for p in unique if not p.startswith("/") and "/" not in p}
-    reduced = {
-        p for p in unique
-        if p.startswith("/") or "/" not in p or p.split("/", 1)[0] not in hosts
-    }
-    return sorted(reduced)
-
-
-def build_settings(index: dict[str, Any],
-                   cfg: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Build a Dark Reader ``UserSettings`` payload for the index's theme."""
-    theme = index.get("theme") or {}
-    scheme = _scheme(theme)
-    mode = scheme.pop("mode")
-    disabled = [
-        *covered_patterns(index),
-        *user_patterns(cfg),
-    ]
-    return {
-        "schemeVersion": SCHEME_VERSION,
-        "enabled": True,
-        "theme": {
-            "mode": mode,
-            "brightness": 100,
-            "contrast": 100,
-            "grayscale": 0,
-            "sepia": 0,
-            "useFont": False,
-            "fontFamily": "Open Sans",
-            "textStroke": 0,
-            "engine": "dynamicTheme",
-            "stylesheet": "",
-            **scheme,
-            "styleSystemControls": mode == 1,
-            "lightColorScheme": "Default",
-            "darkColorScheme": "Default",
-            "immediateModify": False,
-        },
-        "enabledByDefault": True,
-        "enabledFor": [],
-        "disabledFor": _reduce_patterns(disabled),
-        "detectDarkTheme": True,
-    }
-
-
-# --------------------------------------------------------------------------- files
-
-def settings_path() -> Path:
-    return util.share_dir() / "darkreader.json"
-
-
-def write_settings(settings: dict[str, Any]) -> Path:
-    path = settings_path()
-    util.write_json(path, settings)
-    return path
-
-
-def copy_path(cfg: dict | None = None) -> Path | None:
-    """Where the importable copy goes (config darkreader.copyTo), or None."""
-    from . import config
-    cfg = cfg if cfg is not None else config.load()
-    value = (cfg.get("darkreader") or {}).get("copyTo", config.DEFAULT_COPY_TO)
-    if not value:
-        return None
-    target = Path(value).expanduser()
-    if value == config.DEFAULT_COPY_TO and not target.parent.is_dir():
-        target = util.home() / SETTINGS_NAME
-    return target
-
-
-def visible_export(cfg: dict | None = None) -> Path | None:
-    """A copy in a non-hidden folder so Dark Reader's file picker can see it."""
-    src = settings_path()
-    target = copy_path(cfg)
-    if not src.exists() or target is None:
-        return None
-    try:
-        content = src.read_text(encoding="utf-8")
-        if not target.exists() or target.read_text(encoding="utf-8") != content:
-            util.atomic_write(target, content)
-        return target
-    except OSError:
-        return None

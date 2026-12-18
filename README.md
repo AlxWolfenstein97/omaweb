@@ -134,13 +134,10 @@ omaweb engine modes theme   # the default: every site follows the theme
 
 **Already use Dark Reader or Stylus?** On `auto`, the remap and the reader stay off while
 the Dark Reader extension is installed in your browser, so the two never
-paint the same page, and comes on by itself if you remove it. To keep your
-own Dark Reader in your theme's colors, `omaweb darkreader export` writes a
-settings file to import in **Settings > Advanced > Import Settings**. OmaWeb
-makes a fresh one on every theme switch and sends a notification; with more
-than one browser profile, import it in each. If Stylus has Catppuccin styles
-of its own, turn one side off: `omaweb engine styles off`, or the styles in
-Stylus. `omaweb doctor` points it out.
+paint the same page, and come on by themselves if you remove it. Dark
+Reader keeps its own colors; remove it to get your theme's. If Stylus has
+Catppuccin styles of its own, turn one side off: `omaweb engine styles off`,
+or the styles in Stylus. `omaweb doctor` points it out.
 
 ### Fixes for broken sites
 
@@ -394,11 +391,6 @@ installs the extension on its next start, and a newer pack on a later start.
 - **`~/.config/omaweb/config.json`:** your choices (see below).
 - **A link** to `omaweb` in `~/.local/bin`.
 - **Dark Reader's engine and fixes** in `~/.local/share/omaweb/reader/`.
-- **With Dark Reader installed,** `~/.local/share/omaweb/darkreader.json` and
-  a visible copy for its file picker, by default
-  `~/Downloads/omaweb-darkreader.json` (`omaweb darkreader copy-to` moves it
-  or turns it off). Without Dark Reader, nothing is written outside OmaWeb's
-  own folders.
 
 ### Your settings
 
@@ -421,8 +413,7 @@ installs the extension on its next start, and a newer pack on a later start.
   `remap`, `auto` means only on the sites a fix picks with `@remap on`).
   `modes` is `theme` or `site` (see `omaweb engine modes`), and `paused` is
   what `omaweb pause` and `omaweb resume` set: while true, nothing paints.
-- `darkreader.unthemed`: sites both engines stay off. It's merged into every
-  export, so a Dark Reader import can't wipe it.
+- `darkreader.unthemed`: sites both engines stay off.
 
 `omaweb state export` writes these choices to one JSON file and
 `omaweb state import FILE [--replace]` merges them on another machine. It
@@ -532,7 +523,7 @@ the styles current until you uninstall.
 omaweb                              # the current state
 omaweb status | doctor [--json]
 omaweb apply [--force] [--no-fetch] [--quiet] [--jobs N] [--timeout S]
-omaweb sync [--no-notify]
+omaweb sync
 omaweb fetch [--force] [--json] [--quiet]
 omaweb refresh [--if-older DAYS] [--quiet]
 omaweb scan [--offline] [--json] [--quiet]   # what changed upstream
@@ -545,7 +536,7 @@ omaweb theme show | list | use <name> | auto
 omaweb engine [show] [--json] | styles on|off | remap on|off|auto | reader on|off|auto | fixes on|off | modes theme|site | fetch
 omaweb address add <style> <address> | remove <style> <address> | list
 omaweb state export [FILE] | import FILE [--replace]
-omaweb darkreader export | take | restore | unthemed <site> [--remove] | list | copy-to [PATH] [--off] [--default]
+omaweb darkreader take | restore | unthemed <site> [--remove] | list
 omaweb browser detect | status [--json] | install [--no-policy] [--quiet] | remove [--keep-files]
 bash ~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaweb/check.sh
 ```
@@ -558,7 +549,7 @@ never changes a style on its own.
 `check.sh` builds into a temporary folder and never writes a real policy: it
 covers the compiler, the icon filters, the LESS guard, the host protocol (index, chunked CSS,
 refused paths, live push), the extension pieces (key, id, policy, host
-registration), the 1.0 cleanup, the Dark Reader export, the reader (fixes parsing and
+registration), the 1.0 cleanup, that no Dark Reader settings file is written, the reader (fixes parsing and
 picking, Dark Reader's site patterns, the engine patches, engine switches,
 skipped sites), the remap's switches and skipped sites, the fixes (the security checks, refused fixes, role
 variables, styles and reader pages), enable and disable,
