@@ -23,7 +23,6 @@ import json
 import shutil
 import subprocess
 import tempfile
-import time
 from pathlib import Path
 from typing import Any
 
@@ -217,8 +216,12 @@ def policy_state(directory: Path) -> str:
 
 
 def _sudo(args: list[str], *, interactive: bool) -> bool:
-    cmd = ["sudo"] + ([] if interactive else ["-n"]) + args
-    return subprocess.run(cmd, capture_output=not interactive).returncode == 0
+    """Run one system command as root, only when someone is at a terminal to
+    give sudo its password. Without one, nothing is tried: OmaWeb never asks
+    sudo for anything in the background."""
+    if not interactive:
+        return False
+    return subprocess.run(["sudo", *args]).returncode == 0
 
 
 def install_policy(browsers: list[str], *, interactive: bool) -> list[dict[str, Any]]:
@@ -310,86 +313,6 @@ def installed_in_profile(name: str) -> bool:
     return bool(_extension_dirs(name))
 
 
-def _installed_manifests(name: str) -> list[dict[str, Any]]:
-    """The manifest of the newest copy in each profile that has one."""
-    found = []
-    for base in _extension_dirs(name):
-        copies = sorted(base.glob("*/manifest.json"))
-        manifest = util.read_json(copies[-1], None) if copies else None
-        if manifest:
-            found.append(manifest)
-    return found
-
-
-def stranded(name: str) -> bool:
-    """Any profile holds a copy from before 1.1.5, without update_url: the browser never updates it."""
-    return any(
-        "update_url" not in found and found.get("version") != util.VERSION
-        for found in _installed_manifests(name)
-    )
-
-
-# Where each browser's main executable lives, to tell whether it is running.
-RUNNING_EXE = {
-    "chrome": ("/opt/google/chrome/chrome",),
-    "chromium": ("/usr/lib/chromium/chromium", "/usr/lib/chromium-browser/chromium-browser"),
-    "brave": ("/opt/brave-bin/brave", "/opt/brave.com/brave/brave", "/opt/brave/brave"),
-    "brave-origin": ("/opt/brave.com/brave-origin/brave",),
-    "edge": ("/opt/microsoft/msedge/msedge",),
-}
-
-
-def _running(name: str) -> bool:
-    wanted = set(RUNNING_EXE.get(name, ()))
-    for proc in Path("/proc").glob("[0-9]*/exe"):
-        try:
-            if str(proc.resolve()) in wanted:
-                return True
-        except OSError:
-            continue
-    return False
-
-
-def unstrand(browsers: list[str], *, interactive: bool, wait: float = 20.0) -> list[str]:
-    """One-time reinstall of a copy stranded without update_url.
-
-    The browser watches its policy folder: dropping the force-install entry
-    uninstalls the extension within seconds, and restoring it installs the
-    current build, which carries update_url. Only while the browser runs, so
-    it sees both steps. Returns the browsers that were reinstalled.
-    """
-    done = []
-    for name in browsers:
-        directory = POLICY_DIRS.get(name)
-        if not directory or not stranded(name) or not _running(name):
-            continue
-        if policy_state(directory) != "current":
-            continue
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tmp:
-            tmp.write(json.dumps({"ExtensionInstallForcelist": []}, indent=2) + "\n")
-            empty = tmp.name
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tmp:
-            tmp.write(policy_json())
-            full = tmp.name
-        target = str(directory / POLICY_FILE)
-        try:
-            if not _sudo(["install", "-m", "0644", "-o", "root", "-g", "root", empty, target],
-                         interactive=interactive):
-                continue
-            # Only open profiles react, so wait for the first one to drop it.
-            before = len(_extension_dirs(name))
-            deadline = time.monotonic() + wait
-            while len(_extension_dirs(name)) >= before > 0 and time.monotonic() < deadline:
-                time.sleep(0.5)
-            _sudo(["install", "-m", "0644", "-o", "root", "-g", "root", full, target],
-                  interactive=interactive)
-            done.append(name)
-        finally:
-            Path(empty).unlink(missing_ok=True)
-            Path(full).unlink(missing_ok=True)
-    return done
-
-
 def status() -> dict[str, Any]:
     browsers = browser.detect()
     return {
@@ -401,7 +324,6 @@ def status() -> dict[str, Any]:
                 "policy": policy_state(POLICY_DIRS[name]) if name in POLICY_DIRS else "unsupported",
                 "host": any(p.exists() for p in host_manifest_paths([name])),
                 "installed": installed_in_profile(name),
-                "stranded": stranded(name),
             }
             for name in browsers
         ],

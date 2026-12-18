@@ -13,8 +13,9 @@ open tabs repaint, no reload needed.**
 
 ## Install
 
-OmaWeb works in Google Chrome, which Omarchy installs, and in Chromium, Brave
-and Edge. Firefox, Zen and LibreWolf aren't supported (see Good to know).
+OmaWeb works in Google Chrome, which Omarchy installs, and in the other
+browsers of **Install > Browser** built on Chromium: Chromium, Brave, Brave
+Origin and Edge. Firefox and Zen aren't supported (see Good to know).
 
 Paste this into a terminal:
 
@@ -169,8 +170,17 @@ touched.
   let you switch it off on the extensions page. That's how Omarchy installs
   its own Chrome extensions too: it's the only way to add an extension that
   isn't from the store. Use `omaweb disable --all` or the uninstaller instead.
-- **Firefox, Zen and LibreWolf** refuse extensions that aren't signed by
-  Mozilla, and Omarchy doesn't theme their window either.
+- **Firefox and Zen aren't supported.** Omarchy colors the window of every
+  Chromium browser to match your theme, and OmaWeb colors the pages inside;
+  it's both or neither. Zen draws its window in its own colors and ignores
+  the colors an extension sets, and Firefox runs only extensions Mozilla has
+  signed.
+- **A browser you install later** gets OmaWeb at your next login: a
+  notification asks you to set it up, and its **Set it up** button opens a
+  terminal that asks for your password. `omaweb browser install` does the
+  same. OmaWeb never asks `sudo` for anything in the background.
+- **Brave Origin asks once** whether you'd like to buy it or carry on for
+  free on Linux. Pages are styled after that choice.
 - **WhatsApp Web gets its Catppuccin style** next to Omarchy's WhatsApp
   Slim: Slim sets the narrow layout and WhatsApp's own dark or light mode,
   the style only colors (checked logged in, chat list and an open chat).
@@ -355,9 +365,10 @@ installs the extension on its next start, and a newer pack on a later start.
 
 ### What it writes
 
-- **One policy file per browser, with `sudo`:** `omaweb.json` holding a single
-  `ExtensionInstallForcelist` entry, in `/etc/opt/chrome/policies/managed`,
-  `/etc/chromium/policies/managed`, `/etc/brave/policies/managed` or
+- **One policy file per browser, with `sudo` from a terminal:** `omaweb.json`
+  holding a single `ExtensionInstallForcelist` entry, in
+  `/etc/opt/chrome/policies/managed`, `/etc/chromium/policies/managed`,
+  `/etc/brave/policies/managed` (Brave and Brave Origin) or
   `/etc/opt/edge/policies/managed`. Omarchy's own
   `omarchy-extensions.json` isn't touched. Nothing else goes into `/etc`.
   `install.sh --no-policy` skips this; then load

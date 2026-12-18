@@ -17,7 +17,7 @@
 #
 # Flags:
 #   --quiet             shell service: keep what is armed; no prompts, no packages,
-#                       policy only when sudo needs no password
+#                       never sudo (a browser missing the policy gets a notification)
 #   --yes, -y           non-interactive: arm the hooks and install everything
 #   --with-theme-hook   arm the hooks
 #   --no-theme-hook     remove the hooks
@@ -151,11 +151,31 @@ if (( ! quiet )); then
 fi
 
 # --------------------------------------------------------------- extension
+policy_remind() {
+  local stamp="${XDG_RUNTIME_DIR:-/tmp}/omarchy-omaweb/policy-reminded"
+  if [[ -e $stamp ]] || ! command -v omarchy-notification-send >/dev/null 2>&1; then
+    return 0
+  fi
+  omarchy-notification-wait >/dev/null 2>&1 || true
+  if omarchy-notification-send --app-name OmaWeb -u normal --sticky --transient -g "󰖟" \
+    "OmaWeb isn't in every browser yet" \
+    "A browser installed since needs OmaWeb's policy, which needs your password." \
+    --action "Set it up" omarchy-launch-floating-terminal-with-presentation \
+    --with omaweb browser install >/dev/null 2>&1; then
+    { mkdir -p "${stamp%/*}" && : >"$stamp"; } 2>/dev/null || true
+  fi
+  return 0
+}
+
 install_args=(--quiet)
 (( no_policy )) && install_args+=(--no-policy)
 if (( quiet )); then
-  # sudo -n inside: writes the policy only where no password is needed.
-  omaweb browser install "${install_args[@]}" </dev/null >/dev/null 2>&1 || true
+  # The shell's start-up run never asks sudo for anything. A browser
+  # installed since (Omarchy's Install > Browser) has no policy yet; say so
+  # with a notification, once per login, the way Omarchy announces pending
+  # migrations: a click opens a terminal that writes it and asks for the
+  # password there.
+  omaweb browser install "${install_args[@]}" </dev/null >/dev/null 2>&1 || policy_remind
 else
   if (( ! no_policy )); then
     note "installing the OmaWeb extension (browser policy needs sudo once)"

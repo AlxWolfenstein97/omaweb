@@ -325,11 +325,10 @@ def cmd_sync(args: argparse.Namespace) -> int:
     # Lazy: when this bundle has been built once, nothing compiles now; each
     # style compiles the first time a page asks for it (the native host).
     index = build.apply(quiet=True, no_fetch=True, lazy=True)
-    # Copies installed before 1.1.5 never update by themselves; fix them once,
-    # quietly, when the build is newer and sudo needs no password.
+    # A newer plugin repacks the extension here; the browsers fetch it from
+    # their update_url.
     try:
         webext.build()
-        webext.unstrand(browser.detect(), interactive=False)
     except Exception:
         pass
     cfg = config.load()
@@ -653,7 +652,7 @@ def cmd_browser(args: argparse.Namespace) -> int:
             print(f"{row['browser']:<12} policy {row['policy']:<11} "
                   f"host {'yes' if row['host'] else 'no':<4} "
                   f"{'installed' if row['installed'] else 'not installed yet (restart the browser)'}"
-                  + ("; stuck on an old version — run: omaweb browser install" if row.get("stranded") else ""))
+                  )
         return 0
 
     if args.action == "install":
@@ -661,28 +660,23 @@ def cmd_browser(args: argparse.Namespace) -> int:
         built = webext.build()
         hosts = webext.install_hosts(browsers)
         policy = [] if args.no_policy else webext.install_policy(
-            browsers, interactive=sys.stdin.isatty() and not args.quiet)
+            browsers, interactive=sys.stdin.isatty())
         legacy = browser.unwire(LEGACY_ASSET_DIR, list(browser.FLAG_FILES))
-        renewed = [] if args.no_policy else webext.unstrand(
-            browsers, interactive=sys.stdin.isatty() and not args.quiet)
         if args.json:
-            _print_json({"build": built, "hosts": hosts, "policy": policy, "legacy": legacy,
-                         "reinstalled": renewed})
+            _print_json({"build": built, "hosts": hosts, "policy": policy, "legacy": legacy})
             return 0
         if not args.quiet:
             print(f"omaweb: extension {built['id']} {built['version']}"
                   + (" (repacked)" if built["rebuilt"] else ""))
             for row in policy:
                 print(f"omaweb: policy {row['state']:<9} {row['dir']}")
-            for name in renewed:
-                print(f"omaweb: reinstalled the extension in {name} so it updates from now on")
             if any(row["changed"] for row in legacy):
                 print("omaweb: removed the old --load-extension flag from browser flag files")
         return 1 if any("needs sudo" in row["state"] for row in policy) else 0
 
     # remove
     hosts = webext.remove_hosts()
-    policy = webext.remove_policy(interactive=sys.stdin.isatty() and not args.quiet)
+    policy = webext.remove_policy(interactive=sys.stdin.isatty())
     browser.unwire(LEGACY_ASSET_DIR, list(browser.FLAG_FILES))
     if not args.keep_files:
         webext.remove_files()

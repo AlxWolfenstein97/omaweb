@@ -1064,6 +1064,30 @@ finally:
     build.apply(quiet=True, no_fetch=True)
 PY
 
+note "root"
+# sudo only ever runs from a terminal, one system command at a time; nothing
+# asks it for anything in the background (no -n), and pkexec is never used.
+if grep -rnE 'sudo[" ,]+-n|sudo -n|pkexec' "$here/lib" "$here/bin" "$here/install.sh" \
+    "$here/uninstall.sh" "$here/omarchy" | grep -v ':[0-9]*:[[:space:]]*#' >/dev/null; then
+  bad "no background sudo or pkexec"
+else
+  ok "no background sudo or pkexec"
+fi
+python3 - "$here" <<'PY' || fail=1
+import sys, subprocess
+sys.path.insert(0, sys.argv[1] + "/lib")
+from omaweb import webext
+calls = []
+real = subprocess.run
+subprocess.run = lambda *a, **k: calls.append(a) or real(["true"])
+try:
+    ok = webext._sudo(["true"], interactive=False)
+finally:
+    subprocess.run = real
+print(("  ok   " if not ok and not calls else "  FAIL ") + "without a terminal, sudo is never run")
+raise SystemExit(0 if not ok and not calls else 1)
+PY
+
 note "doctor"
 if "$bin" doctor; then ok "doctor"; else bad "doctor"; fi
 
