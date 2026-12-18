@@ -535,7 +535,9 @@ function readerOn(theme, fix) {
           sum += lum([d[i] / 255, d[i + 1] / 255, d[i + 2] / 255]);
           n++;
         }
-        measured.set(url, n > 128 ? sum / n : null);
+        // Mostly see-through (a dotted overlay, markmonitor.com's hero):
+        // undefined, so the backdrop is read from what's under it.
+        measured.set(url, n > 128 ? sum / n : undefined);
         schedule();
       }).catch(() => {});
       return null;
@@ -601,7 +603,10 @@ function readerOn(theme, fix) {
       const c = color(st.backgroundColor);
       const image = st.backgroundImage;
       const url = /url\(\s*["']?([^"')]+)/.exec(image);
-      if (url) return measure(new URL(url[1], location.href).href);
+      if (url) {
+        const m = measure(new URL(url[1], location.href).href);
+        if (m !== undefined) return m;
+      }
       if (image !== "none") {
         // A gradient running down the box (most heroes': firefox.com's goes
         // dark blue to light at its foot) is read where the words are; one
@@ -620,7 +625,9 @@ function readerOn(theme, fix) {
           const r = m.getBoundingClientRect();
           if (r.width * r.height < box.width * box.height * 0.8) continue;
           const src = m.tagName === "VIDEO" ? m.poster : m.currentSrc || m.src;
-          if (src && !src.startsWith("data:")) return measure(src);
+          if (!src || src.startsWith("data:")) continue;
+          const m = measure(src);
+          if (m !== undefined) return m;
         }
       }
       return undefined;
