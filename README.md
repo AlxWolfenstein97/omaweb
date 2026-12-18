@@ -9,6 +9,8 @@ other site gets Dark Reader's engine, run by OmaWeb in the same colors, with
 links on your accent. Per-site fixes update by themselves. Switch themes and
 open tabs repaint, no reload needed.**
 
+Catppuccin-inspired: the colors follow [Catppuccin's userstyles](https://github.com/catppuccin/userstyles), and it works with every Omarchy theme.
+
 ![OmaWeb on Hackerman: catppuccin/userstyles, crates.io, Hacker News and Wikipedia](preview.png)
 
 ## Install
