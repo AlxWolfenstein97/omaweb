@@ -11,7 +11,7 @@ open tabs repaint, no reload needed.**
 
 Catppuccin-inspired: the colors follow [Catppuccin's userstyles](https://github.com/catppuccin/userstyles), and it works with every Omarchy theme.
 
-![OmaWeb on Hackerman: catppuccin/userstyles, crates.io, Hacker News and Wikipedia](preview.png)
+![OmaWeb on Hackerman: Wikipedia, MDN, Project Gutenberg and OpenStreetMap](preview.png)
 
 ## Install
 
@@ -70,9 +70,9 @@ your theme.
 Every style is on from the start, including sites behind a login, like
 Gmail and ChatGPT.
 
-![OmaWeb on Tokyo Night: docs.rs, go.dev, PyPI and MDN](preview-tokyo-night.png)
+![The same four pages on Tokyo Night](preview-tokyo-night.png)
 
-![OmaWeb on Catppuccin Latte: Wikipedia, GitHub, crates.io and docs.rs](preview-latte.png)
+![The same four pages on Catppuccin Latte](preview-latte.png)
 
 ## Every other site: the reader
 
