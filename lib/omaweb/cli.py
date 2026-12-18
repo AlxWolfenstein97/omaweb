@@ -270,15 +270,20 @@ def cmd_match(args: argparse.Namespace) -> int:
     return 0
 
 
-def _darkreader_write(index: dict, cfg: dict,
-                      path: str | None) -> tuple[dict, Path, Path | None]:
+def _darkreader_write(index: dict, cfg: dict, path: str | None,
+                      *, asked: bool = False) -> tuple[dict, Path, Path | None]:
     settings = darkreader.build_settings(index, cfg)
     out = darkreader.write_settings(settings)
     if path:
         extra = Path(path).expanduser()
         util.write_json(extra, settings)
-    else:
+    elif asked or _dark_reader_installed():
+        # The visible copy (Downloads by default) is only for Dark Reader's
+        # file picker: without Dark Reader, nothing goes outside OmaWeb's
+        # own folders.
         extra = darkreader.visible_export(cfg)
+    else:
+        extra = None
     return settings, out, extra
 
 
@@ -441,7 +446,7 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
         return 0
 
     if action == "export":
-        settings, out, extra = _darkreader_write(index, cfg, args.path)
+        settings, out, extra = _darkreader_write(index, cfg, args.path, asked=True)
         if args.json:
             _print_json(settings)
             return 0

@@ -1090,6 +1090,29 @@ finally:
     config.save(before)
 PY
 
+note "nothing outside OmaWeb's folders without Dark Reader"
+python3 - "$here" <<'PY' || fail=1
+import sys, tempfile, pathlib
+sys.path.insert(0, sys.argv[1] + "/lib")
+from omaweb import build, cli, config, reader
+index = build.load_index()
+cfg = config.load()
+spot = pathlib.Path(tempfile.mkdtemp()) / "copy.json"
+cfg.setdefault("darkreader", {})["copyTo"] = str(spot)
+real = reader.dark_reader_installed
+reader.dark_reader_installed = lambda: False
+try:
+    _, _, extra = cli._darkreader_write(index, cfg, None)
+    a = extra is None and not spot.exists()
+    _, _, extra = cli._darkreader_write(index, cfg, None, asked=True)
+    b = spot.exists()
+finally:
+    reader.dark_reader_installed = real
+print(("  ok   " if a else "  FAIL ") + "a per-site change writes no visible copy without Dark Reader")
+print(("  ok   " if b else "  FAIL ") + "omaweb darkreader export still writes it")
+raise SystemExit(0 if a and b else 1)
+PY
+
 note "root"
 # sudo only ever runs from a terminal, one system command at a time; nothing
 # asks it for anything in the background (no -n), and pkexec is never used.
