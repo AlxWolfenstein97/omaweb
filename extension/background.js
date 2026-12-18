@@ -620,7 +620,9 @@ function readerOn(theme, fix) {
         // dark blue to light at its foot) is read where the words are; one
         // any other way, by its solid stops.
         const down = vertical(image);
-        if (down) return {el, down};
+        // Where the gradient is see-through, the box's own color is what
+        // shows (squid-board.org's tabs: a faint sheen over a solid color).
+        if (down) return {el, down, fill: c ? lum(c) : undefined};
         const solid = (image.match(STOP) || []).map(rgba).filter((x) => x && x[3] >= 0.5);
         if (solid.length) return solid.reduce((a, x) => a + lum(x.slice(0, 3)), 0) / solid.length;
       }
@@ -666,7 +668,8 @@ function readerOn(theme, fix) {
         if (!v || typeof v !== "object") return v;
         const box = v.el.getBoundingClientRect(), r = el.getBoundingClientRect();
         const c = v.down(r.top + r.height / 2 - box.top, box.height);
-        return c[3] >= 0.5 ? lum(c.slice(0, 3)) : at(under(v.el.parentElement), el);
+        if (c[3] >= 0.5) return lum(c.slice(0, 3));
+        return v.fill !== undefined ? v.fill : at(under(v.el.parentElement), el);
       };
       for (const el of document.body.getElementsByTagName("*")) {
         if (!el.offsetWidth) continue;
