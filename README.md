@@ -264,7 +264,9 @@ longer story of the family.
    otherwise be dark on dark (1.7.18, 1.7.19). Pictures are measured to tell,
    and a gradient running down the box is read where the words are; a
    mostly see-through picture (a dotted overlay) is looked through to what's
-   under it (1.7.20, 1.7.21).
+   under it (1.7.20, 1.7.21). A page fetches its own site's pictures itself,
+   as it loaded them; a site behind Cloudflare refused the extension's
+   cookieless request, so its banner was never measured (1.7.23).
 
    **The accent patch.** Dark Reader only takes a background and a text
    color. While packing, OmaWeb wraps Dark Reader's three color functions

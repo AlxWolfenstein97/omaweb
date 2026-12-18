@@ -519,13 +519,21 @@ function readerOn(theme, fix) {
     const measure = (url) => {
       if (measured.has(url)) return measured.get(url);
       measured.set(url, null);
-      new Promise((resolve, reject) => chrome.runtime.sendMessage({omaweb: "fetch", url}, (reply) => {
+      // The page's own pictures it fetches itself, as it loaded them: a site
+      // behind Cloudflare (squid-board.org) refuses the worker's request,
+      // which carries none of its cookies. Others come through the worker.
+      let mine = false;
+      try { mine = new URL(url).origin === location.origin; } catch (e) { /* the worker's way */ }
+      (mine ? fetch(url, {credentials: "same-origin", cache: "force-cache"}).then((res) => {
+        if (!res.ok) throw new Error(url);
+        return res.blob();
+      }) : new Promise((resolve, reject) => chrome.runtime.sendMessage({omaweb: "fetch", url}, (reply) => {
         if (chrome.runtime.lastError || !reply || !reply.ok) return reject(new Error(url));
         const bin = atob(reply.body);
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         resolve(new Blob([bytes], {type: reply.type || ""}));
-      })).then((blob) => createImageBitmap(blob)).then((bmp) => {
+      }))).then((blob) => createImageBitmap(blob)).then((bmp) => {
         const c = new OffscreenCanvas(16, 16).getContext("2d");
         c.drawImage(bmp, 0, 0, 16, 16);
         const d = c.getImageData(0, 0, 16, 16).data;
