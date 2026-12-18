@@ -53,8 +53,8 @@ your theme.
   ```
 
   Using your desktop's own theme follows the desktop again too.
-- **Pause everything** with `omaweb disable --all`, and bring it back with
-  `omaweb enable --all`.
+- **Pause everything** with `omaweb pause`, and bring it back with
+  `omaweb resume`: every switch comes back as it was.
 - **Your own server.** Some styles are for apps you host yourself
   (OpenMediaVault, Syncthing) and only know a placeholder or default
   address. Point one at yours:
@@ -157,7 +157,7 @@ New fixes arrive with the weekly refresh, or right away with
 
 | You want to | Do this |
 |-------------|---------|
-| Stop painting, keep it installed | `omaweb disable --all` and `omaweb engine reader off` |
+| Stop painting, keep it installed | `omaweb pause` (`omaweb resume` undoes it) |
 | Remove OmaWeb completely | `~/.config/omarchy/plugins/io.github.alxwolfenstein97.omaweb/uninstall.sh --yes` |
 
 Removing it asks for your password to take the extension back out of your
@@ -169,7 +169,7 @@ touched.
 - **The browser says OmaWeb is "installed by your organization"** and won't
   let you switch it off on the extensions page. That's how Omarchy installs
   its own Chrome extensions too: it's the only way to add an extension that
-  isn't from the store. Use `omaweb disable --all` or the uninstaller instead.
+  isn't from the store. Use `omaweb pause` or the uninstaller instead.
 - **Firefox and Zen aren't supported.** Omarchy colors the window of every
   Chromium browser to match your theme, and OmaWeb colors the pages inside;
   it's both or neither. Zen draws its window in its own colors and ignores
@@ -246,7 +246,7 @@ longer story of the family.
    browser starts when the extension asks. It sends the index, serves the CSS
    files named in it and nothing else, and tells the extension when a
    rebuild rewrites the index.
-3. **The extension,** `extension/` in this repository (about 450 lines of
+3. **The extension,** `extension/` in this repository (one script,
    JavaScript). It matches each page against the index the way Stylus does,
    and adds the CSS after the page's own stylesheets, as Stylus does, so the
    style wins ties. When the host reports a new index, it swaps the CSS in
@@ -378,7 +378,9 @@ installs the extension on its next start, and a newer pack on a later start.
 - **Two hooks:** `~/.config/omarchy/hooks/theme-set.d/omaweb` runs
   `omaweb sync` (rebuild, then refresh the Dark Reader file) on every theme
   switch, and `~/.config/omarchy/hooks/post-update.d/omaweb` runs
-  `omaweb refresh --if-older 7` after `omarchy update`. The download is
+  `omaweb refresh --if-older 7` after `omarchy update`, then builds the
+  current theme in full if it isn't built yet (so later switches compile
+  nothing). The download is
   conditional (`If-None-Match` / `If-Modified-Since`), so an unchanged bundle
   costs one small request.
 - **`lessc`** under `~/.local/share/omaweb/less`, installed with npm (npm
@@ -399,17 +401,20 @@ installs the extension on its next start, and a newer pack on a later start.
   "version": 1,
   "theme": "auto",
   "overrides": { "twitter": false },
-  "engines": { "styles": true, "reader": "auto", "fixes": true, "remap": "auto" },
+  "engines": { "styles": true, "reader": "auto", "fixes": true, "remap": "auto",
+               "modes": "theme", "paused": false },
   "darkreader": { "unthemed": [] }
 }
 ```
 
 - `theme`: `auto` follows the desktop; a theme name pins the web to it.
 - `overrides`: per-style on or off. Missing styles are on.
-- `engines`: the four switches; `fixes` is OmaWeb's own per-site fixes.
-  `reader` and `remap` are `true`, `false` or `auto` (on unless the Dark
-  Reader extension is installed in a browser profile; for `remap`, `auto`
-  means only on the sites a fix picks with `@remap on`).
+- `engines`: the switches `omaweb engine` sets; `fixes` is OmaWeb's own
+  per-site fixes. `reader` and `remap` are `true`, `false` or `auto` (on
+  unless the Dark Reader extension is installed in a browser profile; for
+  `remap`, `auto` means only on the sites a fix picks with `@remap on`).
+  `modes` is `theme` or `site` (see `omaweb engine modes`), and `paused` is
+  what `omaweb pause` and `omaweb resume` set: while true, nothing paints.
 - `darkreader.unthemed`: sites both engines stay off. It's merged into every
   export, so a Dark Reader import can't wipe it.
 
@@ -527,10 +532,12 @@ omaweb refresh [--if-older DAYS] [--quiet]
 omaweb scan [--offline] [--json] [--quiet]   # what changed upstream
 omaweb list [--enabled|--disabled] [--json]
 omaweb enable | disable <style>... | --all
+omaweb pause | resume
 omaweb match <url> [--all]
 omaweb reset [--dry-run] [--yes] [--json] [--path FILE]
 omaweb theme show | list | use <name> | auto
-omaweb engine [show] [--json] | styles on|off | remap on|off|auto | reader on|off|auto | fixes on|off | fetch
+omaweb engine [show] [--json] | styles on|off | remap on|off|auto | reader on|off|auto | fixes on|off | modes theme|site | fetch
+omaweb address add <style> <address> | remove <style> <address> | list
 omaweb state export [FILE] | import FILE [--replace]
 omaweb darkreader export | take | restore | unthemed <site> [--remove] | list | copy-to [PATH] [--off] [--default]
 omaweb browser detect | status [--json] | install [--no-policy] [--quiet] | remove [--keep-files]

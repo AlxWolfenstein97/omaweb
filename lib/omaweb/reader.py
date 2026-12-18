@@ -208,8 +208,14 @@ def engines(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     # switch says (Omarchy's way). "site": a site set to the other mode gets
     # the theme's made-up twin where a fix knows the site's mode.
     modes = setting.get("modes", "theme") if setting.get("modes") in ("theme", "site") else "theme"
+    # omaweb pause: nothing paints until omaweb resume; the switches above
+    # are kept as they were.
+    paused = bool(setting.get("paused"))
+    if paused:
+        styles, reader, remap = False, False, False
     return {"styles": styles, "reader": reader and available(),
-            "fixes": bool(setting.get("fixes", True)), "remap": remap, "modes": modes,
+            "fixes": bool(setting.get("fixes", True)) and not paused, "remap": remap, "modes": modes,
+            "paused": paused,
             "readerSetting": reader_setting, "readerAvailable": available(),
             "remapSetting": remap_setting}
 

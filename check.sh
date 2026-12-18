@@ -217,11 +217,13 @@ check(host.css("../../index.json") == "", "host refuses paths outside the build"
 
 check(config.normalize({"probe": {"urls": {}}, "extraSites": []})
       == {"version": 1, "theme": "auto", "overrides": {}, "addresses": {},
-          "engines": {"styles": True, "reader": "auto", "fixes": True, "remap": "auto"},
+          "engines": {"styles": True, "reader": "auto", "fixes": True, "remap": "auto",
+                      "modes": "theme", "paused": False},
           "darkreader": {"unthemed": [], "copyTo": config.DEFAULT_COPY_TO}},
       "config drops probe and extra sites")
 check(config.normalize({"engines": {"styles": "off", "reader": "on"}})["engines"]
-      == {"styles": False, "reader": True, "fixes": True, "remap": "auto"}, "config: engine switches")
+      == {"styles": False, "reader": True, "fixes": True, "remap": "auto",
+         "modes": "theme", "paused": False}, "config: engine switches")
 check(config.normalize({"engines": {"remap": "off"}})["engines"]["remap"] is False, "config: remap switch")
 
 # Reader engine, offline: a stand-in darkreader.js and a tiny fixes list.
@@ -1062,6 +1064,30 @@ try:
 finally:
     config.save(original_cfg)
     build.apply(quiet=True, no_fetch=True)
+PY
+
+note "pause and engine switches"
+python3 - "$here" <<'PY' || fail=1
+import sys
+sys.path.insert(0, sys.argv[1] + "/lib")
+from omaweb import config, reader
+before = config.load(create=True)
+def check(cond, label):
+    print(("  ok   " if cond else "  FAIL ") + label)
+    if not cond:
+        raise SystemExit(1)
+try:
+    config.set_engine("modes", "site")
+    check(reader.engines()["modes"] == "site", "engine modes site is kept")
+    config.set_engine("paused", True)
+    e = reader.engines()
+    check(e["paused"] and not (e["styles"] or e["reader"] or e["remap"] or e["fixes"]),
+          "pause stops every engine")
+    check(reader.engines()["modes"] == "site", "pause keeps the other switches")
+    config.set_engine("paused", False)
+    check(not reader.engines()["paused"], "resume")
+finally:
+    config.save(before)
 PY
 
 note "root"

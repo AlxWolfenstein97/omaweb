@@ -141,6 +141,17 @@ def cmd_disable(args: argparse.Namespace) -> int:
     return _set_enabled(ids, False, quiet=args.quiet)
 
 
+def cmd_pause(args: argparse.Namespace) -> int:
+    """Stop every engine at once, or start them again as they were."""
+    paused = args.cmd == "pause"
+    config.set_engine("paused", paused)
+    if not args.quiet:
+        print("omaweb: " + ("paused: nothing is painted; omaweb resume brings it back"
+                            if paused else "painting again")
+              + "; open tabs follow in a second or two")
+    return 0
+
+
 def cmd_reset(args: argparse.Namespace) -> int:
     cfg = config.load(create=True)
     overrides = dict(cfg.get("overrides") or {})
@@ -551,6 +562,7 @@ ENGINE_NAMES = {"styles": "Catppuccin styles", "reader": "Dark Reader engine", "
 def _engine_report(cfg: dict) -> dict:
     resolved = reader.engines(cfg)
     return {
+        "paused": resolved["paused"],
         "styles": resolved["styles"],
         "reader": resolved["reader"],
         "fixes": resolved["fixes"],
@@ -595,6 +607,8 @@ def cmd_engine(args: argparse.Namespace) -> int:
         return 0
     if args.quiet:
         return 0
+    if report["paused"]:
+        print("paused:  nothing is painted until: omaweb resume")
     styles = "on" if report["styles"] else "off"
     print(f"styles:  {styles}  (Catppuccin's styles on the sites they cover)")
     setting = report["readerSetting"]
@@ -1005,6 +1019,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--all", action="store_true", help="every style in the current build")
     p.add_argument("--quiet", action="store_true")
     p.set_defaults(func=cmd_disable)
+
+    for name, text in (("pause", "stop painting every page until resume"),
+                       ("resume", "paint again, every switch as it was")):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("--quiet", action="store_true")
+        p.set_defaults(func=cmd_pause, cmd=name)
 
     p = sub.add_parser("reset",
                        help="clear per-style overrides and Dark Reader opt-outs")

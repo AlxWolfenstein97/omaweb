@@ -33,7 +33,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # each variable at a theme role instead of running Dark Reader; "auto"
     # does that only on the sites a fix opts in (and not at all when the
     # Dark Reader extension is in), "on" tries it first on every page.
-    "engines": {"styles": True, "reader": "auto", "fixes": True, "remap": "auto"},
+    "engines": {"styles": True, "reader": "auto", "fixes": True, "remap": "auto",
+                "modes": "theme", "paused": False},
     "darkreader": {
         # Where the importable copy goes: Dark Reader's file picker hides
         # dot folders, so the default is Downloads. "" keeps only the copy in
@@ -95,13 +96,16 @@ def normalize(raw: Any) -> dict[str, Any]:
     reader = "auto" if reader in (None, "auto") else util.truthy(reader)
     remap = eng.get("remap", "auto")
     remap = "auto" if remap in (None, "auto") else util.truthy(remap)
+    modes = eng.get("modes") if eng.get("modes") in ("theme", "site") else "theme"
+    paused = util.truthy(eng.get("paused", False))
 
     return {
         "version": 1,
         "theme": theme,
         "overrides": overrides,
         "addresses": addresses,
-        "engines": {"styles": styles, "reader": reader, "fixes": fixes_on, "remap": remap},
+        "engines": {"styles": styles, "reader": reader, "fixes": fixes_on, "remap": remap,
+                    "modes": modes, "paused": paused},
         "darkreader": {"unthemed": unthemed, "copyTo": copy_to},
     }
 
