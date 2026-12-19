@@ -346,7 +346,9 @@ tells the longer story.
    stayed dark under bars made light). From 1.7.35, a rule for a button
    (its element named `btn`, `button`, `cta` or `primary`) keeps a real
    color as a fill, with the theme's base for its text, through variables
-   too; and bare HSL parts (`hsl(var(--x, 0 0% 0%) / 0.12)`, as Discord
+   too (from 1.7.43 also when the text and the fill come from two rules on
+   the same button, or the fill is a `background: var()` shorthand); and
+   bare HSL parts (`hsl(var(--x, 0 0% 0%) / 0.12)`, as Discord
    writes its fields) convert as HSL instead of turning into no color.
 
 5. **Fixes,** from
