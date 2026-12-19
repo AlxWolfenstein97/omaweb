@@ -25,6 +25,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+"$here/bin/oma-update-notice" --arm io.github.alxwolfenstein97.omaweb >/dev/null 2>&1 || true
 plugin_id="io.github.alxwolfenstein97.omaweb"
 quiet=0
 assume_yes=0

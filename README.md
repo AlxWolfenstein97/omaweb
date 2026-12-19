@@ -179,9 +179,16 @@ touched.
 
 ## Good to know
 
-- **Updating:** `omarchy plugin update` brings the newest version;
-  `omarchy update` doesn't update plugins. There's nothing to run after:
-  the shell reloads its plugins and OmaWeb picks up from there.
+- **Updating:** `omarchy update` doesn't update plugins; `omarchy plugin
+  update` does. So none slips by, the end of `omarchy update` tells you
+  (in the terminal and as a notification) when OmaWeb or my other plugins
+  have a newer version. It only looks, from a post-update hook at
+  `~/.config/omarchy/hooks/post-update.d/io.github.alxwolfenstein97.omaweb-update-notice`.
+  On its own, once a week after `omarchy update`, OmaWeb refreshes
+  Catppuccin's site styles, Dark Reader's engine and its fixes, and its own
+  site fixes; OmaWeb's code is what `omarchy plugin update` brings.
+  After updating there's nothing to run: the shell reloads its plugins and
+  OmaWeb picks up from there.
 - **The browser says OmaWeb is "installed by your organization"** and won't
   let you switch it off on the extensions page. That's how Omarchy installs
   its own Chrome extensions too: it's the only way to add an extension that
