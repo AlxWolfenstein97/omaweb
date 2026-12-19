@@ -839,29 +839,6 @@ check(not manifest.get("content_scripts"), "extension has no content scripts")
 check(len(webext.remove_hosts()) == 2, "host registrations are removed")
 PY
 
-note "1.0 flag removal"
-legacy="$XDG_DATA_HOME/omaweb/extension"
-printf -- '--ozone-platform=wayland\n--load-extension=/opt/other,%s\n' "$legacy" >"$XDG_CONFIG_HOME/chrome-flags.conf"
-printf -- '--load-extension=%s\n' "$legacy" >"$XDG_CONFIG_HOME/google-chrome-flags.conf"
-python3 - "$here" "$legacy" <<'PY' || fail=1
-import sys, pathlib
-sys.path.insert(0, sys.argv[1] + "/lib")
-from omaweb import browser
-browser.unwire(pathlib.Path(sys.argv[2]), list(browser.FLAG_FILES))
-PY
-if grep -q -- '--load-extension=/opt/other$' "$XDG_CONFIG_HOME/chrome-flags.conf" \
-   && ! grep -q omaweb "$XDG_CONFIG_HOME/chrome-flags.conf" \
-   && grep -q -- '--ozone-platform=wayland' "$XDG_CONFIG_HOME/chrome-flags.conf"; then
-  ok "old flag removed, other flags and extensions kept"
-else
-  bad "old flag removal touched the wrong lines: $(cat "$XDG_CONFIG_HOME/chrome-flags.conf")"
-fi
-if [[ ! -e $XDG_CONFIG_HOME/google-chrome-flags.conf ]]; then
-  ok "inert google-chrome-flags.conf holding only our flag is removed"
-else
-  bad "google-chrome-flags.conf left behind"
-fi
-
 note "bundle scan"
 mkdir -p "$XDG_CACHE_HOME/omarchy/omaweb/scan"
 python3 - "$XDG_CACHE_HOME/omarchy/omaweb/bundle/import.json" \

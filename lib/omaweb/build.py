@@ -1,18 +1,13 @@
-"""Compile the Catppuccin bundle for the active theme and publish it.
+"""Compile the Catppuccin bundle for the active theme and write the index.
 
-The compiled CSS lives in a tiny **asset extension** owned by OmaWeb:
-``~/.local/share/omaweb/extension/`` is a manifest plus generated CSS, with no
-permissions, no content scripts and no JavaScript.  Chromium loads it through
-``chrome-extension://``; Stylus (the normal, signed store copy) injects a shim
-that ``@import``s those files.
+Each style is compiled with the theme's palette into
+``~/.local/share/omaweb/``, and ``index.json`` lists them with their match
+rules. OmaWeb's own extension asks its native host for the CSS a page needs;
+the host serves it straight from this build, so a theme switch needs no
+extension update. On a lazy build (a theme switch) the host compiles each
+style the first time a page asks for it.
 
-Disabled styles are written as empty files; enabled styles contain their
-compiled CSS.  Rewriting the extension files is enough on a theme switch:
-Chromium re-reads them on the next page load, so the shim URL never changes and
-Stylus never needs a re-import.
-
-Sites that no style covers are left to Dark Reader, which is an optional,
-separate install documented in the README.
+Sites that no style covers are left to the reader (Dark Reader's engine).
 """
 
 from __future__ import annotations

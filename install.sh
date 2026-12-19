@@ -61,12 +61,6 @@ rm -f "$data_home/omaweb/darkreader.json" 2>/dev/null || true
 chmod 755 "$here/bin/omaweb" "$here/bin/omaweb-host" \
   "$here/omarchy/theme-set-hook" "$here/omarchy/post-update-hook" 2>/dev/null || true
 
-# --------------------------------------------------------------- 1.0 leftovers
-# OmaWeb 1.0 served CSS from an unpacked asset extension loaded by flag and
-# imported into Stylus. `omaweb browser install` removes the flag; drop the
-# old folders too. Stylus itself is the user's and stays.
-rm -rf "$data_home/omaweb/extension" "$data_home/omaweb/stylus" "$state/no-wire" 2>/dev/null || true
-
 # --------------------------------------------------------------- LESS compiler
 have_lessc() {
   python3 -c "import sys; sys.path.insert(0, '$here/lib'); from omaweb import util; raise SystemExit(0 if util.lessc_path() else 1)" 2>/dev/null

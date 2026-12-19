@@ -534,13 +534,6 @@ and checks that every filter paints the color it was made for.
   CSS, checked on the raw text so a comment can't hide one. A tampered bundle
   can change CSS; it can't run code or read local files.
 
-### Older installs
-
-OmaWeb 1.0 used Stylus as the injector, through a helper loaded with
-`--load-extension`; Google Chrome stopped honoring that flag in version 137.
-Installing over 1.0 removes the old flag and folder. Your own Stylus install
-stays; its `OmaWeb · …` styles no longer do anything and can be deleted.
-
 ### Setup, consent and removal
 
 `omarchy plugin add` only copies the code. The hooks change your Omarchy
@@ -589,7 +582,7 @@ never changes a style on its own.
 `check.sh` builds into a temporary folder and never writes a real policy: it
 covers the compiler, the icon filters, the LESS guard, the host protocol (index, chunked CSS,
 refused paths, live push), the extension pieces (key, id, policy, host
-registration), the 1.0 cleanup, that no Dark Reader settings file is written, the reader (fixes parsing and
+registration), that no Dark Reader settings file is written, the reader (fixes parsing and
 picking, Dark Reader's site patterns, the engine patches, engine switches,
 skipped sites), the remap's switches and skipped sites, the fixes (the security checks, refused fixes, role
 variables, styles and reader pages), enable and disable,

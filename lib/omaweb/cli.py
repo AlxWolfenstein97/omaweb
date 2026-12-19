@@ -10,11 +10,6 @@ from pathlib import Path
 
 from . import browser, build, bundle, config, darkreader, fixes, palette, ports, reader, scan, state, util, webext
 
-# Where OmaWeb 1.0 kept its --load-extension asset extension; only used to
-# remove that old flag and folder.
-LEGACY_ASSET_DIR = util.share_dir() / "extension"
-
-
 # --------------------------------------------------------------------------- helpers
 
 def _index_or_build() -> dict:
@@ -586,23 +581,19 @@ def cmd_browser(args: argparse.Namespace) -> int:
         hosts = webext.install_hosts(browsers)
         policy = [] if args.no_policy else webext.install_policy(
             browsers, interactive=sys.stdin.isatty())
-        legacy = browser.unwire(LEGACY_ASSET_DIR, list(browser.FLAG_FILES))
         if args.json:
-            _print_json({"build": built, "hosts": hosts, "policy": policy, "legacy": legacy})
+            _print_json({"build": built, "hosts": hosts, "policy": policy})
             return 0
         if not args.quiet:
             print(f"omaweb: extension {built['id']} {built['version']}"
                   + (" (repacked)" if built["rebuilt"] else ""))
             for row in policy:
                 print(f"omaweb: policy {row['state']:<9} {row['dir']}")
-            if any(row["changed"] for row in legacy):
-                print("omaweb: removed the old --load-extension flag from browser flag files")
         return 1 if any("needs sudo" in row["state"] for row in policy) else 0
 
     # remove
     hosts = webext.remove_hosts()
     policy = webext.remove_policy(interactive=sys.stdin.isatty())
-    browser.unwire(LEGACY_ASSET_DIR, list(browser.FLAG_FILES))
     if not args.keep_files:
         webext.remove_files()
     if args.json:

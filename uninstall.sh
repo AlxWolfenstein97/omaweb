@@ -32,7 +32,7 @@ if command -v omarchy >/dev/null 2>&1; then
   omarchy plugin disable "$plugin_id" >/dev/null 2>&1 || true
 fi
 
-# Policy (sudo), host registrations, packed extension, and any 1.0 flag.
+# Policy (sudo), host registrations, and packed extension.
 if [[ -f $here/bin/omaweb ]]; then
   python3 "$here/bin/omaweb" browser remove \
     || note "policy left in place — remove it with: sudo rm /etc/*/policies/managed/omaweb.json /etc/opt/*/policies/managed/omaweb.json"

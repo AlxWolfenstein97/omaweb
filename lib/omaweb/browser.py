@@ -1,10 +1,4 @@
-"""Chromium-family browser detection, and removal of OmaWeb 1.0's flag.
-
-OmaWeb 1.0 loaded its asset extension with ``--load-extension=`` in each
-browser's ``*-flags.conf``. Branded Chrome ignores that flag since 137, so the
-extension is now policy-installed (see webext.py). ``unwire`` removes exactly
-the old path and never touches unrelated flags.
-"""
+"""Chromium- and Firefox-family browser detection."""
 
 from __future__ import annotations
 
@@ -14,22 +8,6 @@ from typing import Any
 
 from . import util
 
-
-FLAG_FILES = {
-    "chromium": "chromium-flags.conf",
-    "chrome": "chrome-flags.conf",
-    "brave": "brave-flags.conf",
-    "brave-origin": "brave-origin-flags.conf",
-    "edge": "microsoft-edge-flags.conf",
-    "vivaldi": "vivaldi-stable.conf",
-}
-
-# Older OmaWeb builds guessed Google Chrome's flag file name from the binary
-# (google-chrome-flags.conf).  Omarchy's Chrome wrapper reads chrome-flags.conf,
-# so the guessed file was inert; keep reading it to migrate the extension out.
-LEGACY_FLAG_FILES = {
-    "chrome": ("google-chrome-flags.conf",),
-}
 
 BINARIES = {
     "chromium": ("chromium", "chromium-browser"),
@@ -67,14 +45,10 @@ def flags_dir() -> Path:
     return Path(base).expanduser() if base else util.home() / ".config"
 
 
-def flag_path(browser: str) -> Path:
-    return flags_dir() / FLAG_FILES[browser]
-
-
 def detect() -> list[str]:
     found: list[str] = []
     for browser, binaries in BINARIES.items():
-        if any(util.which(b) for b in binaries) or flag_path(browser).exists():
+        if any(util.which(b) for b in binaries):
             found.append(browser)
     return found
 
@@ -128,85 +102,3 @@ def detect_report() -> dict[str, Any]:
         "defaultFamily": "firefox" if is_firefox(key) else (
             "chromium" if key else None),
     }
-
-
-def _split_extensions(value: str) -> list[str]:
-    out = []
-    for item in value.split(","):
-        item = item.strip().strip("'\"")
-        if item:
-            out.append(item)
-    return out
-
-
-def _load_lines(path: Path) -> list[str]:
-    try:
-        return path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return []
-
-
-def _legacy_paths(browser: str) -> list[Path]:
-    return [flags_dir() / name for name in LEGACY_FLAG_FILES.get(browser, ())]
-
-
-def _extension_lines(lines: list[str]) -> tuple[list[str], list[str]]:
-    extensions: list[str] = []
-    other: list[str] = []
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith("--load-extension="):
-            extensions.extend(_split_extensions(stripped[len("--load-extension="):]))
-        else:
-            other.append(line)
-    return extensions, other
-
-
-def _write_lines(path: Path, lines: list[str], *, created: bool) -> None:
-    text = "\n".join(lines).rstrip("\n") + "\n"
-    util.atomic_write(path, text)
-    if created:
-        try:
-            os.chmod(path, 0o644)
-        except OSError:
-            pass
-
-
-def unwire(extension: Path, browsers: list[str] | None = None, *, dry_run: bool = False) -> list[dict[str, Any]]:
-    extension = extension.expanduser().resolve()
-    results: list[dict[str, Any]] = []
-    for browser in browsers or detect() or ["chromium"]:
-        path = flag_path(browser)
-        paths = [path, *_legacy_paths(browser)]
-        changed_any = False
-        kept: list[str] = []
-        for candidate in paths:
-            if not candidate.exists():
-                continue
-            lines = _load_lines(candidate)
-            extensions, other = _extension_lines(lines)
-            kept = [x for x in extensions if Path(x).expanduser().resolve() != extension]
-            changed = len(kept) != len(extensions)
-            changed_any = changed_any or changed
-            if not changed:
-                continue
-            new_lines = list(other)
-            if kept:
-                new_lines.append("--load-extension=" + ",".join(kept))
-            if not dry_run:
-                meaningful = [ln for ln in new_lines
-                              if ln.strip() and not ln.lstrip().startswith("#")]
-                if meaningful:
-                    _write_lines(candidate, new_lines, created=False)
-                else:
-                    # The file only existed for our flag; remove it.
-                    try:
-                        candidate.unlink()
-                    except OSError:
-                        pass
-        if not changed_any:
-            results.append({"browser": browser, "path": str(path), "changed": False})
-            continue
-        results.append({"browser": browser, "path": str(path), "changed": True,
-                        "remaining": kept})
-    return results
