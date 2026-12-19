@@ -1283,12 +1283,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     sendResponse({ok: false});
     return false;
   }
-  // Without cookies first. A site behind Cloudflare (doomworld.com's
-  // stylesheets) refuses that; then again with the site's cookies, as the
-  // page loaded the same file, or the reader never reads its CSS.
-  const get = (credentials) => fetch(msg.url, {credentials, cache: "force-cache"});
-  get("omit")
-    .then((res) => (res.ok || !/^https?:/.test(msg.url) ? res : get("include")))
+  fetch(msg.url, {credentials: "omit", cache: "force-cache"})
     .then(async (res) => {
       if (!res.ok) return sendResponse({ok: false});
       const type = res.headers.get("content-type") || "";
