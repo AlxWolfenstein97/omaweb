@@ -616,7 +616,8 @@ HSL_PARTS_HELPER = r"""
 # of its selector) is named btn or button (tryDiscordButton too), cta or
 # primary keeps a real color as a fill: the role for its hue (blues and
 # purples the accent), with base for the same rule's text. Colors written
-# through variables (Discord's var(--control-primary-background-default)) go
+# through variables (Discord's var(--control-primary-background-default), or
+# a background: var(--accent) shorthand like noctalia.dev's) go
 # the same way: where a variable is defined, a colored one also gets a fill
 # twin (--darkreader-omaweb-fill--name) and an on-fill twin for text; a
 # button rule asks for the twin first and falls back to Dark Reader's own
@@ -654,6 +655,14 @@ FILL_HOOKS = {
                         (fallback) => tryModifyBgColor(fallback, theme),
                         defaultFallback
                     ));"""),
+    "var-bg-shorthand": ("""                        return variableReplaced;
+                    };
+                    const modified = modify();""",
+                         """                        return property === "background"
+                            ? __omawebFillVar(sourceValue, rule, variableReplaced)
+                            : variableReplaced;
+                    };
+                    const modified = modify();"""),
     "var-text": ("""                    return replaceCSSVariablesNames(
                         sourceValue,
                         (v) => wrapTextColorVariableName(v),
