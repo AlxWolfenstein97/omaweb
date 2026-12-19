@@ -179,6 +179,9 @@ touched.
 
 ## Good to know
 
+- **Updating:** `omarchy plugin update` brings the newest version;
+  `omarchy update` doesn't update plugins. There's nothing to run after:
+  the shell reloads its plugins and OmaWeb picks up from there.
 - **The browser says OmaWeb is "installed by your organization"** and won't
   let you switch it off on the extensions page. That's how Omarchy installs
   its own Chrome extensions too: it's the only way to add an extension that
