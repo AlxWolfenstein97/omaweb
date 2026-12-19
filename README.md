@@ -157,7 +157,8 @@ New fixes arrive with the weekly refresh, or right away with
 ### Ports from other plugins
 
 Some sites deserve a whole Catppuccin port, not the reader: a busy app like
-Discord. A plugin that builds such a port in your theme's colors drops it in
+Discord, which [OmaChat](https://github.com/AlxWolfenstein97/omachat) builds
+from Catppuccin's Discord port. A plugin that builds such a port in your theme's colors drops it in
 `~/.local/share/omaweb/ports/`, and OmaWeb serves it like any Catppuccin style,
 repainting open tabs when the plugin rebuilds it. A port is built for its app,
 so the check that hands a missed page to the reader leaves it alone (an app's
