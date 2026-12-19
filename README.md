@@ -327,9 +327,8 @@ tells the longer story.
    otherwise be dark on dark. Pictures are measured to tell,
    and a gradient running down the box is read where the words are; a
    mostly see-through picture (a dotted overlay) is looked through to what's
-   under it. A page fetches its own site's pictures itself,
-   as it loaded them; a site behind Cloudflare refused the extension's
-   cookieless request, so its banner was never measured.
+   under it. A page fetches its own site's pictures itself, as it loaded
+   them, since a site behind a bot check refuses the extension's request.
    Words changed this way get their color back if their backdrop later turns
    light, looked at again once the page has settled; a faint
    gradient over a box's own color reads as that color.
