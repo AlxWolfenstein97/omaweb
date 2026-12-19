@@ -1,16 +1,15 @@
 """OmaWeb Catppuccin parity.
 
 Fed Omarchy's Catppuccin themes, OmaWeb must rebuild Catppuccin's own palette:
-every slot Omarchy has maps exactly (within 3 per channel), and every derived
-slot stays within the error recorded below, so a mapping change that drifts
-fails here. Reference: catppuccin/palette (vendored, MIT).
+every slot lands exactly (within 3 per channel) except where Omarchy's theme
+file names its own color, which OmaWeb keeps so websites match the rest of
+the desktop. Reference: catppuccin/palette (vendored, MIT).
 
 Known, deliberate differences:
 - mauve is the theme accent (Catppuccin styles use mauve as their accent);
 - peach is Omarchy's orange;
 - Latte's mantle and crust are Omarchy's own dark_background and
-  darker_background, and its surface0/surface1 come from Omarchy's Latte
-  lighter_background/selection, which sit one step off Catppuccin's.
+  darker_background.
 
 usage: catppuccin_parity.py <omarchy-path> <omaweb-lib-dir>
 """
@@ -25,14 +24,11 @@ from omaweb import palette  # noqa: E402
 
 ref = json.loads((Path(__file__).resolve().parent / "catppuccin-palette.json").read_text())
 
-# Largest allowed per-channel error for slots that are blends or Omarchy's
-# own choices; anything not listed must be exact (3).
+# Largest allowed per-channel error for Omarchy's own choices; anything not
+# listed must be exact (3).
 BOUND = {
-    "mocha": {"rosewater": 16, "flamingo": 5, "maroon": 15, "sky": 10, "sapphire": 26,
-              "lavender": 11, "peach": 36, "mauve": None},
-    "latte": {"rosewater": 9, "flamingo": 9, "maroon": 23, "sky": 44, "sapphire": 37,
-              "lavender": 27, "peach": 38, "mauve": None, "surface0": 16, "surface1": 16,
-              "mantle": 7, "crust": 12},
+    "mocha": {"peach": 36, "mauve": None},
+    "latte": {"peach": 38, "mauve": None, "mantle": 7, "crust": 12},
 }
 fail = 0
 
@@ -61,5 +57,17 @@ for flavor, theme, mode in (("mocha", "catppuccin", "dark"), ("latte", "catppucc
         fail |= not good
         print(("ok  " if good else "FAIL ") +
               f"{flavor} {slot}: {roles[slot]} vs catppuccin {want} (off {error}, allowed {bound})")
+
+# A Catppuccin theme with another accent is still Catppuccin; a theme that
+# isn't gets the blends, not some flavor's values.
+mocha = resolved("catppuccin")
+roles = palette.roles_for({**mocha, "accent": "#f38ba8"}, "dark")
+good = roles["sky"] == ref["mocha"]["sky"] and roles["mauve"] == "#f38ba8"
+fail |= not good
+print(("ok  " if good else "FAIL ") + "catppuccin with a red accent keeps Catppuccin's sky")
+other = palette.roles_for({**mocha, "red": "#ff0000"}, "dark")
+good = palette.catppuccin_flavor({**mocha, "red": "#ff0000"}) is None and other["sky"] != ref["mocha"]["sky"]
+fail |= not good
+print(("ok  " if good else "FAIL ") + "a theme that isn't Catppuccin gets blends")
 
 sys.exit(fail)

@@ -461,11 +461,15 @@ colors copied by hand instead of from `colors.toml`.
 
 `tests/catppuccin_parity.py` feeds Omarchy's Catppuccin and Catppuccin Latte
 themes through the palette mapping and compares all 26 slots with the
-official [catppuccin/palette](https://github.com/catppuccin/palette). Every
-slot Omarchy has (surfaces, text, the main accents) must come out exact; the
-shades Omarchy lacks are blends kept within a recorded error. Mauve is the
-theme accent on purpose, so your accent shows wherever a Catppuccin style
-uses its own.
+official [catppuccin/palette](https://github.com/catppuccin/palette). They
+must come out exact, except where Omarchy's theme file names its own color
+(peach is its orange; Latte's mantle and crust are its darker backgrounds),
+so websites match the rest of your desktop. A theme whose colors are a
+Catppuccin flavor gets that flavor's exact shades for the ones Omarchy's file
+has no key for (rosewater, sky, lavender and the rest); any other theme gets
+blends of its own colors. Light themes use Catppuccin's surface ladder, as
+OmaOBS does: selection, a step, then muted. Mauve is the theme accent on
+purpose, so your accent shows wherever a Catppuccin style uses its own.
 
 Some icons are pictures, which a style can only recolor with a CSS filter.
 Catppuccin's library carries one filter per color, for its own four flavors
