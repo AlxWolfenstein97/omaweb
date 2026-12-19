@@ -559,7 +559,7 @@ omaweb list [--enabled|--disabled] [--json]
 omaweb enable | disable <style>... | --all
 omaweb pause | resume
 omaweb match <url> [--all]
-omaweb reset [--dry-run] [--yes] [--json] [--path FILE]
+omaweb reset [--dry-run] [--yes] [--json]
 omaweb theme show | list | use <name> | auto
 omaweb engine [show] [--json] | styles on|off | remap on|off|auto | reader on|off|auto | fixes on|off | modes theme|site | fetch
 omaweb address add <style> <address> | remove <style> <address> | list
