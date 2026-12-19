@@ -678,13 +678,11 @@ def cmd_theme(args: argparse.Namespace) -> int:
             cfg["theme"] = name
 
     config.save(cfg)
-    if not args.no_apply:
-        build.apply(quiet=args.quiet, no_fetch=True)
+    build.apply(quiet=args.quiet, no_fetch=True)
     if not args.quiet:
         resolved = palette.resolve_theme()
         origin = "auto" if resolved["auto"] else "pinned"
-        print(f"omaweb: theme {resolved['name']} ({resolved['mode']}, {origin})"
-              + ("" if args.no_apply else " — applied"))
+        print(f"omaweb: theme {resolved['name']} ({resolved['mode']}, {origin}) — applied")
     return 0
 
 
@@ -1027,10 +1025,8 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--json", action="store_true")
     t = th.add_parser("use", help="pin OmaWeb to an installed theme")
     t.add_argument("name")
-    t.add_argument("--no-apply", action="store_true")
     t.add_argument("--quiet", action="store_true")
     t = th.add_parser("auto", help="follow the desktop theme again")
-    t.add_argument("--no-apply", action="store_true")
     t.add_argument("--quiet", action="store_true")
     p.set_defaults(func=cmd_theme)
 

@@ -19,9 +19,7 @@
 #   --quiet             shell service: keep what is armed; no prompts, no packages,
 #                       never sudo (a browser missing the policy gets a notification)
 #   --yes, -y           non-interactive: arm the hooks and install everything
-#   --with-theme-hook   arm the hooks
 #   --no-theme-hook     remove the hooks
-#   --no-pkgs           do not install lessc
 #   --no-policy         skip the root policy write (load the extension by hand)
 #
 set -euo pipefail
@@ -38,9 +36,7 @@ for arg in "$@"; do
   case $arg in
     --quiet) quiet=1; no_pkgs=1 ;;
     --yes|-y) assume_yes=1; with_hooks=1 ;;
-    --with-theme-hook) with_hooks=1 ;;
     --no-theme-hook) no_hooks=1 ;;
-    --no-pkgs) no_pkgs=1 ;;
     --no-policy) no_policy=1 ;;
   esac
 done
@@ -116,7 +112,7 @@ if (( arm_hooks )); then
   note "hooks: theme-set (rebuild) and post-update (weekly bundle check)"
 else
   rm -f "$hooks_root/theme-set.d/omaweb" "$hooks_root/post-update.d/omaweb" "$state/armed-theme-hook"
-  note "hooks not armed — run: $here/install.sh --with-theme-hook"
+  note "hooks not armed — run install.sh again and say yes, or with --yes"
 fi
 
 # --------------------------------------------------------------- build
