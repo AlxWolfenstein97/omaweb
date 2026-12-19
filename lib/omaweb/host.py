@@ -114,7 +114,7 @@ class Index:
                     blocks.append(block)
         # Ports: finished themes other plugins build for a site, served as
         # styles (ahead of the bundle's, so they win where both match).
-        port_blocks = [{"file": p["id"], "matches": p["match"]}
+        port_blocks = [{"file": p["id"], "matches": p["match"], "port": True}
                        for p in ports.load() if config.is_enabled(cfg, p["id"])]
         blocks = port_blocks + blocks
         self.blocks = blocks if self.engines["styles"] else []

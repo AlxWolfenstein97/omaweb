@@ -164,7 +164,7 @@ async function cssForUrl(url) {
   } catch (e) {
     return "";
   }
-  if (styleMisses.has(pageKey(url))) return "";
+  if (styleMisses.has(pageKey(url)) && !portFor(url)) return "";
   if (styleSkip.some((rules) => rules.some((rule) => matches(rule, url, host)))) return "";
   const hit = blocks.filter((block) => block.matches.some((rule) => matches(rule, url, host)));
   // OmaWeb fixes for styled pages only count where a Catppuccin style paints,
@@ -1157,15 +1157,25 @@ function styleCheck(target) {
   return chrome.scripting.executeScript({target, func: checkStyle, args: [roleColors, twinColors], injectImmediately: true});
 }
 
+// A port is a whole theme built for its app, not a style that might be for
+// another page: no style check. A single-page app's loading screen (Discord's)
+// is off the theme for the check's first look, and the miss stuck.
+function portFor(url) {
+  let host = "";
+  try { host = new URL(url).hostname.toLowerCase(); } catch (e) { return false; }
+  return !!blocks && blocks.some((block) => block.port && block.matches.some((rule) => matches(rule, url, host)));
+}
+
 async function paint(tabId, frameId, url, {fresh, loaded}) {
   const key = tabId + ":" + frameId;
   const before = fresh ? null : injected.get(key);
   let css = await cssForUrl(url);
+  const checked = css && loaded && !portFor(url);
   // An in-app navigation in a page where the style already missed: don't try
   // it again. Each try turns the reader off until the check finds the miss
   // (Outlook, which the Word style claims, went light on every opened mail).
   // A new document checks afresh.
-  if (css && !fresh && loaded) {
+  if (checked && !fresh) {
     const [{result: missed} = {}] = await chrome.scripting.executeScript(
       {target: {tabId, frameIds: [frameId]}, func: styleMissedHere, injectImmediately: true}).catch(() => []);
     if (missed) css = "";
@@ -1191,7 +1201,7 @@ async function paint(tabId, frameId, url, {fresh, loaded}) {
   const readerKey = wanted ? JSON.stringify([readerTheme, wanted.fix, wanted.canvas]) : "";
   if (before && before.css === css && (before.reader || "") === readerKey && !remap && !before.remap) {
     before.url = url;
-    if (css && loaded) await styleCheck(target).catch(() => {});
+    if (checked) await styleCheck(target).catch(() => {});
     return;
   }
   const imports = (css.match(IMPORT) || []).join("\n");
@@ -1206,7 +1216,7 @@ async function paint(tabId, frameId, url, {fresh, loaded}) {
       if (before && before.imports) await chrome.scripting.removeCSS({target, css: before.imports, origin: "AUTHOR"});
     }
     reader = await paintReader(target, wanted, before);
-    if (css && loaded) await styleCheck(target);
+    if (checked) await styleCheck(target);
   } catch (e) {
     // Not ready yet (or a page extensions may not touch); onDOMContentLoaded retries.
     injected.delete(key);

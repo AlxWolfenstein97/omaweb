@@ -223,7 +223,7 @@ pdir = ports.root(); pdir.mkdir(parents=True, exist_ok=True)
 (pdir / "nomatch.css").write_text("/* ==OmaWebPort==\n@name Nothing\n==/OmaWebPort== */\n")
 check([p["id"] for p in ports.load()] == ["port:chat"], "ports: only files with a header and an address load")
 host = Index(); host.load()
-check(host.blocks[0] == {"file": "port:chat", "matches": [{"type": "regexp", "value": "https://chat\\.example/app(/.*)?$"}]},
+check(host.blocks[0] == {"file": "port:chat", "matches": [{"type": "regexp", "value": "https://chat\\.example/app(/.*)?$"}], "port": True},
       "ports: served first, as a style block")
 check(".app { color: red }" in host.css("port:chat"), "ports: the host serves the port's css")
 check(host.css("port:broken") == "", "ports: a file without a header isn't served")
