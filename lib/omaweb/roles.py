@@ -11,6 +11,7 @@ still match.
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -191,3 +192,31 @@ def roles_for(theme: dict[str, str], mode: str | None = None) -> dict[str, str]:
 def theme_mode(theme: dict[str, str], fallback: str = "dark") -> str:
     mode = str(theme.get("mode", fallback)).strip().lower()
     return "light" if mode == "light" else "dark"
+
+
+def theme_roots() -> list[Path]:
+    """Where Omarchy installs themes, your own first."""
+    base = os.environ.get("XDG_CONFIG_HOME")
+    roots = [(Path(base).expanduser() if base else Path.home() / ".config") / "omarchy" / "themes"]
+    omarchy = os.environ.get("OMARCHY_PATH")
+    if omarchy:
+        roots.append(Path(omarchy).expanduser() / "themes")
+    roots.append(Path("/usr/share/omarchy/themes"))
+    return list(dict.fromkeys(roots))
+
+
+def find_theme(name: str) -> Path | None:
+    """The folder of an installed theme, or None. Plain folder names only, so
+    a saved name can't point outside the theme folders."""
+    name = (name or "").strip()
+    if not name or name in {".", ".."} or "/" in name or "\\" in name or name.startswith("."):
+        return None
+    for root in theme_roots():
+        if (root / name / "colors.toml").is_file():
+            return root / name
+    return None
+
+
+def theme_names() -> list[str]:
+    return sorted({d.name for root in theme_roots() if root.is_dir()
+                   for d in root.iterdir() if (d / "colors.toml").is_file()})

@@ -30,23 +30,7 @@ def read_colors(path: Path | None = None) -> tuple[dict[str, str], str]:
 
 
 def theme_roots() -> list[Path]:
-    """Where Omarchy installs themes, user copies first."""
-    roots: list[Path] = []
-    base = os.environ.get("XDG_CONFIG_HOME")
-    config_home = Path(base).expanduser() if base else util.home() / ".config"
-    roots.append(config_home / "omarchy" / "themes")
-    omarchy = os.environ.get("OMARCHY_PATH")
-    if omarchy:
-        roots.append(Path(omarchy).expanduser() / "themes")
-    roots.append(Path("/usr/share/omarchy/themes"))
-    seen: set[str] = set()
-    out: list[Path] = []
-    for root in roots:
-        key = str(root)
-        if key not in seen:
-            seen.add(key)
-            out.append(root)
-    return out
+    return _roles.theme_roots()
 
 
 def find_theme(name: str) -> Path | None:
@@ -63,11 +47,7 @@ def find_theme(name: str) -> Path | None:
         candidate = Path(env).expanduser()
         if candidate.name == name and (candidate / "colors.toml").is_file():
             return candidate
-    for root in theme_roots():
-        candidate = root / name
-        if (candidate / "colors.toml").is_file():
-            return candidate
-    return None
+    return _roles.find_theme(name)
 
 
 def available_themes() -> list[str]:
