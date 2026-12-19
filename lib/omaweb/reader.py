@@ -317,6 +317,25 @@ PATCH_HELPER = r"""
         // color actually there, decides.
         const chroma = src.s * (1 - Math.abs(2 * src.l - 1));
         if (src.s < 0.24 || chroma < 0.12 || src.l < 0.12 || src.l > 0.95) {
+            // A light theme on a page that was dark to begin with (a gaming
+            // forum, black with light gray text): Dark Reader's light mode
+            // keeps every color's lightness order, so the page stays dark, or
+            // its panels go light under text left pale. Its grays are mirrored
+            // instead: the darkest to base, the lightest to text, by the
+            // theme's own steps between them.
+            if (theme.mode === 0 && theme.omawebDarkPage && roles.text && roles.base) {
+                const out = __omawebParse(color);
+                const lt = __omawebLum(__omawebParse(roles.text)), lb = __omawebLum(__omawebParse(roles.base));
+                const want = lt + (1 - src.l) * (lb - lt);
+                let best = null, gap = Infinity;
+                for (const name of __omawebGrays[kind] || []) {
+                    const c = roles[name] && __omawebParse(roles[name]);
+                    if (!c) continue;
+                    const d = Math.abs(__omawebLum(c) - want);
+                    if (d < gap) { gap = d; best = c; }
+                }
+                if (best) return __omawebHex(best, out.a);
+            }
             // A gray: the theme's gray step closest to Dark Reader's result.
             const out = __omawebParse(color), want = __omawebLum(out);
             let best = null, gap = Infinity;

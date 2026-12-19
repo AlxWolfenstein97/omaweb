@@ -298,10 +298,48 @@ function readerOn(theme, fix) {
     }, t));
     globalThis.__omawebCanvas = {observer, timers, restore};
   }
-  const asked = JSON.stringify([theme, fix || null]);
-  if (globalThis.__omawebReaderKey === asked && DR.isEnabled()) return true;
-  DR.enable(theme, fix || undefined);
-  globalThis.__omawebReaderKey = asked;
+  // A page that was dark to begin with, on a light theme: the accent patch
+  // mirrors its grays (theme.omawebDarkPage). Its own background is read with
+  // the reader's stylesheets off for that moment, all in one task, so nothing
+  // shows; on first paint the body may not be there yet, so again once it is
+  // and once the page has loaded, and the reader starts again if it was.
+  function wasDark() {
+    const body = document.body;
+    if (!body) return false;
+    const mine = [...document.querySelectorAll("style.darkreader")].map((el) => el.sheet).filter(Boolean);
+    mine.forEach((sheet) => { sheet.disabled = true; });
+    let rgb = null;
+    for (const el of [body, document.documentElement]) {
+      const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(getComputedStyle(el).backgroundColor);
+      if (m && (m[4] == null || +m[4] >= 0.5)) { rgb = m.slice(1, 4).map(Number); break; }
+    }
+    mine.forEach((sheet) => { sheet.disabled = false; });
+    return !!rgb && (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 < 0.25;
+  }
+  const start = () => {
+    const dark = theme.mode === 0 && globalThis.__omawebDarkPage === true;
+    const used = dark ? {...theme, omawebDarkPage: true} : theme;
+    const asked = JSON.stringify([used, fix || null]);
+    if (globalThis.__omawebReaderKey === asked && DR.isEnabled()) return;
+    DR.enable(used, fix || undefined);
+    globalThis.__omawebReaderKey = asked;
+  };
+  const recheck = () => {
+    if (theme.mode !== 0 || globalThis.__omawebDarkPage === true || !wasDark()) return;
+    globalThis.__omawebDarkPage = true;
+    start();
+  };
+  if (theme.mode === 0 && globalThis.__omawebDarkPage !== true && wasDark()) globalThis.__omawebDarkPage = true;
+  {
+    const dark = theme.mode === 0 && globalThis.__omawebDarkPage === true;
+    const same = JSON.stringify([dark ? {...theme, omawebDarkPage: true} : theme, fix || null]);
+    if (globalThis.__omawebReaderKey === same && DR.isEnabled()) return true;
+  }
+  start();
+  if (theme.mode === 0 && globalThis.__omawebDarkPage !== true) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", recheck, {once: true});
+    if (document.readyState !== "complete") addEventListener("load", recheck, {once: true});
+  }
   matchCanvas(theme);
   // Big colored bands, on a dark theme. Dark Reader darkens a site's brand
   // surfaces (gov.uk's blue band, PayPal's hero, TechCrunch's green) but

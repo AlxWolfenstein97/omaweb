@@ -17,10 +17,10 @@ const grab = (name) => {
   }
   throw new Error("no " + name);
 };
-let enabled = false, enables = 0;
+let enabled = false, enables = 0, lastTheme = null;
 globalThis.DarkReader = {
   setFetchMethod() {},
-  enable() { enabled = true; enables++; },
+  enable(t) { enabled = true; enables++; lastTheme = t; },
   disable() { enabled = false; },
   isEnabled: () => enabled,
 };
@@ -38,7 +38,7 @@ const html = {clientWidth: 1000, style: {
   getPropertyPriority: (k) => (inline.get(k) || ["", ""])[1],
 }};
 const body = {get offsetWidth() { return page.bodyWidth; }};
-globalThis.document = {adoptedStyleSheets: [], querySelectorAll: () => [], documentElement: html, body,
+globalThis.document = {readyState: "complete", adoptedStyleSheets: [], querySelectorAll: () => [], documentElement: html, body,
   querySelector: (q) => locked && /darkreader-lock/.test(q) ? {} : null};
 globalThis.getComputedStyle = (el) => {
   if (el === body) return {backgroundColor: page.bodyBg};
@@ -54,6 +54,7 @@ globalThis.setTimeout = (f) => { later.push(f); return later.length; };
 globalThis.clearTimeout = () => {};
 const settle = () => { while (later.length) later.shift()(); };
 globalThis.removeEventListener = () => {};
+globalThis.addEventListener = () => {};
 const {readerOn, readerOff} = new Function(grab("readerOn") + grab("readerOff") + "return {readerOn, readerOff};")();
 let fail = 0;
 const is = (what, got, want) => {
@@ -64,6 +65,7 @@ const is = (what, got, want) => {
 const theme = {mode: 0, brightness: 100}, fix = {css: "a{}"};
 readerOn(theme, fix);
 is("first call enables", enables, 1);
+is("a light theme on a page that was dark: its grays are mirrored", lastTheme.omawebDarkPage, true);
 readerOn({...theme}, {...fix});
 is("same theme and fix again: left alone", enables, 1);
 readerOn(theme, {css: "b{}"});
@@ -111,4 +113,10 @@ readerOn({...dark, brightness: 96}, null); settle();
 is("a page's own inline color on <html>: covered while on", htmlColor(), "rgb(16, 16, 25)");
 readerOff();
 is("and given back after", html.style.getPropertyValue("background-color") + "/" + html.style.getPropertyPriority("background-color"), "rgb(1, 2, 3)/");
+// A page that was light keeps Dark Reader's own light mode.
+delete globalThis.__omawebDarkPage;
+page.bodyBg = "rgb(250, 250, 250)";
+readerOn({mode: 0, brightness: 95}, null); settle();
+is("a light theme on a page that was light: as Dark Reader does it", lastTheme.omawebDarkPage, undefined);
+readerOff();
 process.exit(fail);

@@ -356,6 +356,27 @@ console.log(bad.length ? "BAD " + bad.join(" ;; ") : "ok");
     ran = subprocess.run(["node", "-e", probe], capture_output=True, text=True)
     check(ran.stdout.strip() == "ok", "reader: the background helpers leave variables, pictures and clear colors alone"
           + ("" if ran.stdout.strip() == "ok" else f" ({(ran.stdout + ran.stderr).strip()[:300]})"))
+    mirror = r"""
+""" + reader.PATCH_HELPER + r"""
+const roles = {text: "#4c4f69", subtext1: "#5c5f77", subtext0: "#6c6f85", overlay2: "#7c7f93", overlay1: "#8c8fa1",
+  overlay0: "#9ca0b0", surface2: "#acb0be", surface1: "#bcc0cc", surface0: "#ccd0da", base: "#eff1f5", mantle: "#e6e9ef", crust: "#dce0e8"};
+const dark = {mode: 0, omawebDarkPage: true, omawebRoles: roles};
+const plain = {mode: 0, omawebRoles: roles};
+const rgb = (h) => ({r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16)});
+const bad = [];
+const want = (label, got, exp) => { if (got !== exp) bad.push(label + ": " + got); };
+want("black page", __omawebSnap("background", rgb("#000000"), dark, "#4c4f69"), "#eff1f5");
+want("white words", __omawebSnap("text", rgb("#ffffff"), dark, "#eff1f5"), "#4c4f69");
+want("light gray words", __omawebSnap("text", rgb("#aaaaaa"), dark, "#9ca0b0"), "#7c7f93");
+want("dark panel", __omawebSnap("background", rgb("#222222"), dark, "#5c5f77"), "#dce0e8");
+want("a color keeps its role", __omawebSnap("text", rgb("#ff8800"), dark, "#ff8800").toLowerCase() === "#ff8800", false);
+want("not a dark page", __omawebSnap("text", rgb("#aaaaaa"), plain, "#9ca0b0"), "#9ca0b0");
+want("dark theme", __omawebSnap("text", rgb("#aaaaaa"), {...dark, mode: 1}, "#9ca0b0") === "#7c7f93", false);
+console.log(bad.length ? "BAD " + bad.join(" ;; ") : "ok");
+"""
+    ran = subprocess.run(["node", "-e", mirror], capture_output=True, text=True)
+    check(ran.stdout.strip() == "ok", "reader: a page that was dark has its grays mirrored on a light theme"
+          + ("" if ran.stdout.strip() == "ok" else f" ({(ran.stdout + ran.stderr).strip()[:300]})"))
     fill = r"""
 const parseColorWithCache = (c) => {
   const m = c.match(/^#([0-9a-f]{6})$/i); if (!m) return null;
