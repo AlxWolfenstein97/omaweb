@@ -218,7 +218,7 @@ touched.
   view first, then the rest one at a time; sleeping tabs wait until opened.
   A full build (`omaweb apply`, the first after a new Catppuccin bundle)
   compiles everything in a few long-lived compilers, with icon filter colors
-  and the safety scan remembered between builds (1.7.26, 1.7.27).
+  and the safety scan remembered between builds.
 - **A style broken by a site's redesign** gets fixed upstream by Catppuccin.
   Turn it off with `omaweb disable <style>` until then; the reader takes
   that site over.
@@ -241,8 +241,7 @@ touched.
   theme picker (press T).
 - **Updates reach open browsers by themselves.** The native host notices
   when OmaWeb's code changes, steps aside, and the extension starts the new
-  one within a few seconds (1.7.31; before, the old code ran until the
-  browser was restarted).
+  one within a few seconds.
 - **If pages stay plain after installing,** restart the browser and run
   `omaweb doctor`: it checks every piece and says what's missing.
 
@@ -295,34 +294,34 @@ tells the longer story.
    Reader does. A new engine version goes out as a new extension build
    (1.2.0.1, 1.2.0.2, ...), so the browser updates it on its own. On a
    single-page app's in-app navigation (opening a mail in Outlook), a page
-   already painted with the same theme and fix is left as it is (1.7.5):
+   already painted with the same theme and fix is left as it is:
    restarting the reader would rebuild all its stylesheets and show the
    site's own colors for a second or two.
    Likewise a style that claimed a page but painted nothing on it isn't
-   tried again on that page's in-app navigations (1.7.6); a new page load
+   tried again on that page's in-app navigations; a new page load
    checks afresh. A site that asks Dark Reader to stay away
    (`<meta name="darkreader-lock">`, as Spamhaus does) gets neither the
-   reader nor the band and picture touches OmaWeb lays over it (1.7.14).
+   reader nor the band and picture touches OmaWeb lays over it.
    On a dark theme, a big strongly colored band the reader only darkened (a
    brand-blue hero) gets the theme's tint for that hue, as Catppuccin's
-   styles tint large surfaces; one drawn as a gradient does too (1.7.15),
+   styles tint large surfaces; one drawn as a gradient does too,
    and a pale fade the reader left light (a white veil over a headline)
    fades into the theme's base instead. Below a short page, the window
    is filled in the body's color, as browsers do when a page leaves
    `<html>` uncolored, rather than the reader's base: a site in its own
-   dark mode (GitLab's 404) no longer ends in a seam halfway down (1.7.17).
+   dark mode (GitLab's 404) doesn't end in a seam halfway down.
    On a light theme, words on a dark backdrop the reader left dark (a
    forced-dark hero, a dark photo or video poster behind a headline) get the
    theme's base, as Catppuccin puts text on its accents, where they'd
-   otherwise be dark on dark (1.7.18, 1.7.19). Pictures are measured to tell,
+   otherwise be dark on dark. Pictures are measured to tell,
    and a gradient running down the box is read where the words are; a
    mostly see-through picture (a dotted overlay) is looked through to what's
-   under it (1.7.20, 1.7.21). A page fetches its own site's pictures itself,
+   under it. A page fetches its own site's pictures itself,
    as it loaded them; a site behind Cloudflare refused the extension's
-   cookieless request, so its banner was never measured (1.7.23).
+   cookieless request, so its banner was never measured.
    Words changed this way get their color back if their backdrop later turns
-   light, looked at again once the page has settled (1.7.24); a faint
-   gradient over a box's own color reads as that color (1.7.25).
+   light, looked at again once the page has settled; a faint
+   gradient over a box's own color reads as that color.
 
    **The accent patch.** Dark Reader only takes a background and a text
    color. While packing, OmaWeb wraps Dark Reader's three color functions
@@ -335,19 +334,19 @@ tells the longer story.
    A few smaller patches ride with it, each hooked into a line or two of
    Dark Reader and dropped on its own if an update changes them:
    `light-dark()` written with hex colors, a small SVG logo's colors by hue,
-   a picture held in a variable, and from 1.6.1 two for what Dark Reader
+   a picture held in a variable, and two for what Dark Reader
    left as written: a gradient clipped to the letters (`background-clip:
    text`) is converted as text, not as a background, and a color written
    beside a variable in a `background` is converted like any other
-   background color. From 1.7.22, a color built from variables in
+   background color. A color built from variables in
    `oklch()`, `lab()` and the other modern color functions is filled in and
    converted the way Dark Reader already does `rgb()` and `hsl()` (IPS
    forums build their whole palette that way; on a light theme the page
-   stayed dark under bars made light). From 1.7.35, a rule for a button
+   stayed dark under bars made light). A rule for a button
    (its element named `btn`, `button`, `cta` or `primary`) keeps a real
    color as a fill, with the theme's base for its text, through variables
-   too (from 1.7.43 also when the text and the fill come from two rules on
-   the same button, or the fill is a `background: var()` shorthand); and
+   too, also when the text and the fill come from two rules on the same
+   button or the fill is a `background: var()` shorthand; and
    bare HSL parts (`hsl(var(--x, 0 0% 0%) / 0.12)`, as Discord
    writes its fields) convert as HSL instead of turning into no color.
 
@@ -356,7 +355,7 @@ tells the longer story.
    apart so a new fix is data, not a new release of this plugin. The weekly
    refresh downloads the repository's `fixes/` folder (a conditional request,
    so a quiet week costs one small reply) into `~/.local/share/omaweb/fixes/`.
-   A fix is CSS written against `--omaweb-*` role variables (and, from 1.6.1,
+   A fix is CSS written against `--omaweb-*` role variables (and
    `--omaweb-<role>-filter` for an icon only a filter can recolor); the host
    serves it after every style with the theme's roles defined in front, and the
    extension adds it on pages a Catppuccin style or the remap paints (the
@@ -365,18 +364,19 @@ tells the longer story.
    `@remap on` picks its sites for the remap, and `@remap off` keeps the
    remap off them even with the remap `on`. A site a fix picks gets the
    remap even when its page has fewer plain color variables than the remap
-   asks for (1.7.3; 1.7.4 looks through see-through layers such as a login dim when it checks the page took the theme): LuCI, OpenWrt's router pages, builds nearly all of its
+   asks for (looking through see-through layers such as a login dim when it
+   checks the page took the theme): LuCI, OpenWrt's router pages, builds nearly all of its
    colors with `calc()`, and its fix pins those to roles. `@styles off` keeps the
    Catppuccin styles off its pages, for a page a style claims but wasn't
-   written for, so the reader paints it. `@reader on` (1.6.1) hands its
+   written for, so the reader paints it. `@reader on` hands its
    pages to the reader while the reader is on, for a site whose style paints
    only part of it (Gmail's leaves an opened mail white); with the reader off,
-   the style stays. `@reader off` (1.7.13) keeps the reader and the remap off its
+   the style stays. `@reader off` keeps the reader and the remap off its
    pages, as a site you keep unthemed does: for a site that ships its own
    themes and draws them as meant (omarchy.org's picker has every Omarchy
-   theme). `@canvas on` (1.7.0) recolors what a page draws on 2D canvases as
+   theme). `@canvas on` recolors what a page draws on 2D canvases as
    it draws it (Google Docs' pages): the canvas's paper on base, whether the
-   page draws it light or dark (1.7.11), grays from there to text, colors to
+   page draws it light or dark, grays from there to text, colors to
    their role.
 
 6. **The remap,** in the extension. On a page no style covers whose site a
