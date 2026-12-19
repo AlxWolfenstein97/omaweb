@@ -215,6 +215,31 @@ check("s/claude/0.css" not in host.files, "host leaves a disabled style out of t
 check(host.css("s/claude/0.css") == "", "host refuses css outside its index")
 check(host.css("../../index.json") == "", "host refuses paths outside the build")
 
+# Ports: a finished theme another plugin drops in serves as a style.
+from omaweb import ports
+pdir = ports.root(); pdir.mkdir(parents=True, exist_ok=True)
+(pdir / "chat.css").write_text("/* ==OmaWebPort==\n@name Chat\n@match regexp https://chat\\.example/app(/.*)?$\n==/OmaWebPort== */\n.app { color: red }\n")
+(pdir / "broken.css").write_text(".no { header: here }\n")
+(pdir / "nomatch.css").write_text("/* ==OmaWebPort==\n@name Nothing\n==/OmaWebPort== */\n")
+check([p["id"] for p in ports.load()] == ["port:chat"], "ports: only files with a header and an address load")
+host = Index(); host.load()
+check(host.blocks[0] == {"file": "port:chat", "matches": [{"type": "regexp", "value": "https://chat\\.example/app(/.*)?$"}]},
+      "ports: served first, as a style block")
+check(".app { color: red }" in host.css("port:chat"), "ports: the host serves the port's css")
+check(host.css("port:broken") == "", "ports: a file without a header isn't served")
+before = host.gen
+import os, time
+st = (pdir / "chat.css").stat(); os.utime(pdir / "chat.css", (st.st_atime, st.st_mtime + 5))
+check(host.stamp() != host.mtime, "ports: a rebuilt port makes the host reload")
+cfg_path = util.config_path(); saved = cfg_path.read_text()
+cfg = json.loads(saved); cfg.setdefault("overrides", {})["port:chat"] = False; cfg_path.write_text(json.dumps(cfg))
+host = Index(); host.load()
+check("port:chat" not in host.files, "ports: off like any style")
+cfg_path.write_text(saved)
+for f in pdir.glob("*.css"):
+    f.unlink()
+host = Index(); host.load()
+
 check(config.normalize({"probe": {"urls": {}}, "extraSites": []})
       == {"version": 1, "theme": "auto", "overrides": {}, "addresses": {},
           "engines": {"styles": True, "reader": "auto", "fixes": True, "remap": "auto",
@@ -330,6 +355,68 @@ console.log(bad.length ? "BAD " + bad.join(" ;; ") : "ok");
     ran = subprocess.run(["node", "-e", probe], capture_output=True, text=True)
     check(ran.stdout.strip() == "ok", "reader: the background helpers leave variables, pictures and clear colors alone"
           + ("" if ran.stdout.strip() == "ok" else f" ({(ran.stdout + ran.stderr).strip()[:300]})"))
+    fill = r"""
+const parseColorWithCache = (c) => {
+  const m = c.match(/^#([0-9a-f]{6})$/i); if (!m) return null;
+  const n = parseInt(m[1], 16); return {r: n >> 16 & 255, g: n >> 8 & 255, b: n & 255, a: 1};
+};
+""" + reader.PATCH_HELPER + reader.FILL_HELPER + r"""
+const theme = {omawebRoles: {mauve: "#cba6f7", green: "#a6e3a1", red: "#f38ba8", base: "#1e1e2e"}};
+const rule = (sel, bg = "") => ({selectorText: sel, style: {getPropertyValue: (p) => p === "background-color" ? bg : ""}});
+const bad = [];
+const want = (label, got, exp) => { if (got !== exp) bad.push(label + ": " + got); };
+want("button class", __omawebIsButton(rule(".button_F7qvhY")), true);
+want("primary class", __omawebIsButton(rule(".primary_F7qvhY")), true);
+want("btn in a list", __omawebIsButton(rule("nav a, .btn-primary:hover")), true);
+want("camelCase button", __omawebIsButton(rule(".tryDiscordButton-Lr79aI")), true);
+want("cta word", __omawebIsButton(rule(".hero-cta")), true);
+want("contact is no cta", __omawebIsButton(rule(".contact")), false);
+want("button ancestor only", __omawebIsButton(rule(".button-row .label")), false);
+want("primary-ish word", __omawebIsButton(rule(".primaryNav")), false);
+want("no selector", __omawebIsButton({}), false);
+want("blurple fill", __omawebFillValue("#5865f2", theme), "#cba6f7");
+want("green fill", __omawebFillValue("#23a55a", theme), "#a6e3a1");
+want("gray no fill", __omawebFillValue("#4e5058", theme), null);
+want("pale tint no fill", __omawebFillValue("#e8f0fe", theme), null);
+want("var bg", __omawebFillVar("var(--brand)", rule(".button"), "N"), "var(--darkreader-omaweb-fill--brand, N)");
+want("var bg not a button", __omawebFillVar("var(--brand)", rule(".card"), "N"), "N");
+want("text on var fill", __omawebOnFill(rule(".primary", "var(--bg)"), theme, "N"), "var(--darkreader-omaweb-onfill--bg, N)");
+want("text on color fill", __omawebOnFill(rule(".btn", "#5865f2"), theme, "N"), "#1e1e2e");
+want("text on gray", __omawebOnFill(rule(".btn", "#4e5058"), theme, "N"), "N");
+const decl = (v) => { const d = []; __omawebFillTwins("--x", v, theme, d); return d.map((e) => e.property + "=" + e.value).join(" "); };
+want("twins of a color", decl("#5865f2"), "--darkreader-omaweb-fill--x=#cba6f7 --darkreader-omaweb-onfill--x=#1e1e2e");
+want("twins follow a variable", decl("var(--brand-500)"), "--darkreader-omaweb-fill--x=var(--darkreader-omaweb-fill--brand-500) --darkreader-omaweb-onfill--x=var(--darkreader-omaweb-onfill--brand-500)");
+want("no twins for gray", decl("#2b2d31"), "");
+console.log(bad.length ? "BAD " + bad.join(" ;; ") : "ok");
+"""
+    ran = subprocess.run(["node", "-e", fill], capture_output=True, text=True)
+    check(ran.stdout.strip() == "ok", "reader: filled buttons take the role for their hue, with base text"
+          + ("" if ran.stdout.strip() == "ok" else f" ({(ran.stdout + ran.stderr).strip()[:300]})"))
+filled, ok = reader.patch_script(sample + "".join(anchor + "\n" for anchor, _ in reader.FILL_HOOKS.values()))
+check(ok and all(hook in filled for _, hook in reader.FILL_HOOKS.values()) and filled.count("function __omawebFillTwins(") == 1,
+      "reader: the button fill hooks apply where their anchors are")
+check("__omawebFillTwins" not in reader.patch_script(sample)[0], "reader: no fill helpers without the anchors")
+if shutil.which("node"):
+    hslp = r"""
+const parseColorWithCache = (c) => {
+  const m = c.match(/^hsl\((\S+) (\S+)% (\S+)%\)$/); if (!m) return c === "#101019" ? {r: 16, g: 16, b: 25, a: 1} : null;
+  const h = +m[1], s = m[2] / 100, l = m[3] / 100, k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+  return {r: f(0), g: f(8), b: f(4), a: 1};
+};
+""" + reader.PATCH_HELPER + reader.HSL_PARTS_HELPER + r"""
+const bad = [];
+const black = __omawebHslIn("0 0% 0%");
+if (!black || black.r !== 0 || black.g !== 0) bad.push("parts in");
+if (__omawebHslIn("16, 16, 25") !== null || __omawebHslIn("var(--x)") !== null) bad.push("rgb parts stay Dark Reader's");
+if (__omawebHslOut({r: 16, g: 16, b: 25}) !== "240 22% 8%") bad.push("parts out: " + __omawebHslOut({r: 16, g: 16, b: 25}));
+console.log(bad.length ? "BAD " + bad.join(" ;; ") : "ok");
+"""
+    ran = subprocess.run(["node", "-e", hslp], capture_output=True, text=True)
+    check(ran.stdout.strip() == "ok", "reader: bare HSL parts convert as HSL and stay HSL parts"
+          + ("" if ran.stdout.strip() == "ok" else f" ({(ran.stdout + ran.stderr).strip()[:300]})"))
+hp, ok = reader.patch_script(sample + reader.HSL_PARTS[0] + "\n")
+check(ok and reader.HSL_PARTS[1] in hp and hp.count("function __omawebHslIn(") == 1, "reader: the HSL parts hook applies where its anchor is")
 from omaweb import fixes as fixmod
 twin = fixmod.opposite({"base": "#1e1e2e", "text": "#cdd6f4", "crust": "#11111b", "blue": "#89b4fa"})
 check(twin["base"] > "#d" and twin["text"] < "#4" and twin["crust"] < twin["base"],

@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import build, config, fixes, reader, util
+from . import build, config, fixes, ports, reader, util
 
 # Chrome caps a single host → extension message at 1 MiB.
 CHUNK = 256 * 1024  # characters; JSON escaping can grow them
@@ -65,19 +65,19 @@ class Index:
     def __init__(self) -> None:
         self.path = util.index_path()
         self.config_path = util.config_path()
-        self.mtime = (0.0, 0.0, 0.0)
+        self.mtime = (0.0, 0.0, 0.0, 0.0)
         self.gen = ""
         self.root: Path | None = None
         self.blocks: list[dict[str, Any]] = []
         self.files: set[str] = set()
 
-    def stamp(self) -> tuple[float, float, float]:
+    def stamp(self) -> tuple[float, float, float, float]:
         def one(path: Path) -> float:
             try:
                 return path.stat().st_mtime
             except OSError:
                 return 0.0
-        return (one(self.path), one(self.config_path), one(fixes.meta_path()))
+        return (one(self.path), one(self.config_path), one(fixes.meta_path()), ports.stamp())
 
     def load(self) -> None:
         self.mtime = self.stamp()
@@ -95,7 +95,7 @@ class Index:
         self.root = Path(root) if root else None
         self.gen = (f"{data.get('compileKey', '')}:{data.get('generatedAt', '')}"
                     f":{self.engines['styles']}:{self.engines['reader']}:{self.engines['remap']}"
-                    f":{self.mtime[1]}:{self.mtime[2]}")
+                    f":{self.mtime[1]}:{self.mtime[2]}:{self.mtime[3]}")
         blocks = []
         for style in data.get("styles") or []:
             if not style.get("enabled"):
@@ -112,6 +112,11 @@ class Index:
                     if style.get("id") in OVERLAY_STYLES:
                         block["overlay"] = True
                     blocks.append(block)
+        # Ports: finished themes other plugins build for a site, served as
+        # styles (ahead of the bundle's, so they win where both match).
+        port_blocks = [{"file": p["id"], "matches": p["match"]}
+                       for p in ports.load() if config.is_enabled(cfg, p["id"])]
+        blocks = port_blocks + blocks
         self.blocks = blocks if self.engines["styles"] else []
         # Fixes for styled pages go last, after every style; the extension
         # only uses them on pages a style paints.
@@ -182,6 +187,8 @@ class Index:
     def css(self, rel: str) -> str:
         if rel not in self.files:
             return ""
+        if rel.startswith("port:"):
+            return ports.css(rel)
         if rel.startswith("fix:"):
             fix = next((f for f in self.fixes if f"fix:{f['id']}" == rel), None)
             return self.roles_css + fix["css"] if fix else ""

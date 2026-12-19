@@ -578,6 +578,172 @@ INK_HELPER = r"""
 """
 
 
+# Sites keep colors as bare HSL parts (--base-hsl: 240 4% 61%) and write
+# hsl(var(--base-hsl) / 0.2). Where Dark Reader converts such parts on their
+# own (a variable's fallback: hsl(var(--x, 0 0% 0%) / 0.12)), it reads them as
+# RGB parts and writes RGB parts back into the hsl(): hsl(16, 16, 25 / 0.12)
+# is no color, and the whole background or border is dropped (Discord's login
+# fields lost their fill and outline). Parts with percentages are read as HSL
+# and written back as HSL. Optional, like LIGHT_DARK.
+HSL_PARTS = ("""    function handleRawColorValue(input, theme, modifyFunction) {
+        const {isRaw, color} = parseRawColorValue(input);""",
+             """    function handleRawColorValue(input, theme, modifyFunction) {
+        const __omawebParts = __omawebHslIn(input);
+        if (__omawebParts) {
+            const out = parseColorWithCache(modifyFunction(__omawebParts, theme, false));
+            if (out) return __omawebHslOut(out);
+        }
+        const {isRaw, color} = parseRawColorValue(input);""")
+
+HSL_PARTS_HELPER = r"""
+    function __omawebHslIn(input) {
+        const m = typeof input === "string" && input.trim().match(/^(-?[\d.]+)(deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%$/);
+        return m ? parseColorWithCache(`hsl(${m[1]} ${m[3]}% ${m[4]}%)`) : null;
+    }
+    function __omawebHslOut(rgb) {
+        const c = __omawebHSL(rgb.r, rgb.g, rgb.b);
+        const r = (v) => Math.round(v * 10) / 10;
+        return `${r(c.h)} ${r(c.s * 100)}% ${r(c.l * 100)}%`;
+    }
+"""
+
+
+# A filled button (Log In, Sign up, Add Friend) is the accent with base text
+# in every Catppuccin port, but Dark Reader's color functions see a color and
+# nothing else: a brand-blue button and a brand-blue band look the same, and
+# the dark-surface rule above turns both into a gray step. Dark Reader does
+# know the rule each color comes from, so a rule whose element (the last part
+# of its selector) is named btn or button (tryDiscordButton too), cta or
+# primary keeps a real color as a fill: the role for its hue (blues and
+# purples the accent), with base for the same rule's text. Colors written
+# through variables (Discord's var(--control-primary-background-default)) go
+# the same way: where a variable is defined, a colored one also gets a fill
+# twin (--darkreader-omaweb-fill--name) and an on-fill twin for text; a
+# button rule asks for the twin first and falls back to Dark Reader's own
+# color, so a gray variable stays as Dark Reader makes it. Grays, pale tints
+# and see-through colors are never a fill. Optional, hook by hook, like
+# LIGHT_DARK.
+FILL_HOOKS = {
+    "direct-bg": ("""            return (theme) => modifyBackgroundColor(rgb, theme);
+        }
+        if (prop.includes("border") || prop.includes("outline")) {""",
+                  """            if (__omawebIsButton(rule)) {
+                return (theme) => __omawebFill(rgb, theme) || modifyBackgroundColor(rgb, theme);
+            }
+            return (theme) => modifyBackgroundColor(rgb, theme);
+        }
+        if (prop.includes("border") || prop.includes("outline")) {"""),
+    "direct-text": ("""        return (theme) => modifyForegroundColor(rgb, theme);
+    }
+    const imageDetailsCache = new Map();""",
+                    """        if (prop === "color" && __omawebIsButton(rule)) {
+            return (theme) => __omawebOnFill(rule, theme, modifyForegroundColor(rgb, theme));
+        }
+        return (theme) => modifyForegroundColor(rgb, theme);
+    }
+    const imageDetailsCache = new Map();"""),
+    "var-bg": ("""                    return replaceCSSVariablesNames(
+                        sourceValue,
+                        (v) => wrapBgColorVariableName(v),
+                        (fallback) => tryModifyBgColor(fallback, theme),
+                        defaultFallback
+                    );""",
+               """                    return __omawebFillVar(sourceValue, rule, replaceCSSVariablesNames(
+                        sourceValue,
+                        (v) => wrapBgColorVariableName(v),
+                        (fallback) => tryModifyBgColor(fallback, theme),
+                        defaultFallback
+                    ));"""),
+    "var-text": ("""                    return replaceCSSVariablesNames(
+                        sourceValue,
+                        (v) => wrapTextColorVariableName(v),
+                        (fallback) => tryModifyTextColor(fallback, theme),
+                        defaultFallback
+                    );""",
+                 """                    const __omawebText = replaceCSSVariablesNames(
+                        sourceValue,
+                        (v) => wrapTextColorVariableName(v),
+                        (fallback) => tryModifyTextColor(fallback, theme),
+                        defaultFallback
+                    );
+                    return __omawebIsButton(rule) ? __omawebOnFill(rule, theme, __omawebText) : __omawebText;"""),
+    "var-define": ("""                    addModifiedValue(
+                        VAR_TYPE_BG_COLOR,
+                        wrapBgColorVariableName,
+                        tryModifyBgColor
+                    );""",
+                   """                    addModifiedValue(
+                        VAR_TYPE_BG_COLOR,
+                        wrapBgColorVariableName,
+                        tryModifyBgColor
+                    );
+                    if (this.isVarType(varName, VAR_TYPE_BG_COLOR)) {
+                        __omawebFillTwins(varName, sourceValue, theme, declarations, this.unstableVarValues);
+                    }"""),
+}
+
+FILL_HELPER = r"""
+    function __omawebIsButton(rule) {
+        const sel = rule && rule.selectorText;
+        if (!sel) return false;
+        return sel.split(",").some((s) => {
+            const last = s.trim().split(/\s*[\s>+~]\s*/).pop().replace(/::?[a-z-]+(\([^)]*\))?/gi, "");
+            return /btn|button/i.test(last) || /(^|[^a-z0-9])cta($|[^a-z0-9])|(^|[^a-z0-9])primary($|[^a-z0-9])/i.test(last);
+        });
+    }
+    function __omawebFill(rgb, theme) {
+        const roles = theme && theme.omawebRoles;
+        if (!roles || !rgb || (rgb.a != null && rgb.a < 0.6)) return null;
+        const src = __omawebHSL(rgb.r, rgb.g, rgb.b);
+        const chroma = src.s * (1 - Math.abs(2 * src.l - 1));
+        if (src.s < 0.35 || chroma < 0.25) return null;
+        return roles[__omawebRole(src.h)] || null;
+    }
+    function __omawebFillValue(value, theme) {
+        const rgb = typeof value === "string" ? parseColorWithCache(value.trim()) : null;
+        return rgb ? __omawebFill(rgb, theme) : null;
+    }
+    function __omawebSingleVar(value) {
+        const m = typeof value === "string" && value.trim().match(/^var\(\s*(--[\w-]+)\s*\)$/);
+        return m ? m[1] : null;
+    }
+    function __omawebFillVar(sourceValue, rule, normal) {
+        const name = __omawebIsButton(rule) && __omawebSingleVar(sourceValue);
+        return name ? `var(--darkreader-omaweb-fill${name}, ${normal})` : normal;
+    }
+    function __omawebOnFill(rule, theme, normal) {
+        const roles = theme && theme.omawebRoles;
+        if (!roles || !rule || !rule.style) return normal;
+        const bg = rule.style.getPropertyValue("background-color") || rule.style.getPropertyValue("background");
+        const name = __omawebSingleVar(bg);
+        if (name) return `var(--darkreader-omaweb-onfill${name}, ${normal})`;
+        return __omawebFillValue(bg, theme) ? roles.base : normal;
+    }
+    function __omawebFillTwins(varName, sourceValue, theme, declarations, varValues) {
+        const roles = theme && theme.omawebRoles;
+        if (!roles) return;
+        const ref = __omawebSingleVar(sourceValue);
+        if (ref) {
+            declarations.push({property: `--darkreader-omaweb-fill${varName}`, value: `var(--darkreader-omaweb-fill${ref})`});
+            declarations.push({property: `--darkreader-omaweb-onfill${varName}`, value: `var(--darkreader-omaweb-onfill${ref})`});
+            return;
+        }
+        // A color built from variables (hsl(var(--h) calc(var(--s) * 85%) ...)):
+        // its values filled in, as Dark Reader does for its own twins.
+        let value = sourceValue;
+        if (/var\(/.test(value)) {
+            value = varValues && typeof insertVarValues === "function" ? insertVarValues(value, varValues) : null;
+            if (!value || /var\(/.test(value)) return;
+        }
+        const fill = __omawebFillValue(value, theme);
+        if (fill) {
+            declarations.push({property: `--darkreader-omaweb-fill${varName}`, value: fill});
+            declarations.push({property: `--darkreader-omaweb-onfill${varName}`, value: roles.base});
+        }
+    }
+"""
+
+
 # Dark Reader reads light-dark(a, b) only when a and b are color names or
 # functions, so light-dark(#fff, #131314) (how Google's Material 3 apps write
 # their palette) isn't a color to it: those variables keep the site's own dark
@@ -636,6 +802,14 @@ def patch_script(text: str) -> tuple[str, bool]:
             text = text.replace(*LITERAL_FIRST)
     if ink or literal:
         helpers += INK_HELPER
+    fills = [hook for hook in FILL_HOOKS.values() if text.count(hook[0]) == 1]
+    for anchor, hook in fills:
+        text = text.replace(anchor, hook, 1)
+    if fills:
+        helpers += FILL_HELPER
+    if text.count(HSL_PARTS[0]) == 1:
+        text = text.replace(*HSL_PARTS)
+        helpers += HSL_PARTS_HELPER
     text = text.replace(marker, helpers + "    " + marker, 1)
     return text, True
 

@@ -85,7 +85,9 @@ OmaWeb also adds the Catppuccin way of placing colors on top: links and other
 blues land on your accent, a site's reds, greens and yellows on your theme's
 own, and tinted panels keep Dark Reader's darkness in your theme's hues. Grays
 land on your theme's own steps: text on its text and subtext shades, panels on
-its base, mantle and surfaces, borders on its surfaces.
+its base, mantle and surfaces, borders on its surfaces. Filled buttons (Log In,
+Sign up) stay filled: your accent, or your theme's color for their hue, with
+dark text on it. QR codes stay black on white, so your phone can read them.
 
 A Catppuccin style gets checked once its page loads: if most of the page
 is still off your theme (a logged-out front page the style wasn't written
@@ -151,6 +153,15 @@ YouTube's live stylesheet, so the next reshuffle gets caught within a day.
 
 New fixes arrive with the weekly refresh, or right away with
 `omaweb engine fetch`. `omaweb engine fixes off` turns them off.
+
+### Ports from other plugins
+
+Some sites deserve a whole Catppuccin port, not the reader: a busy app like
+Discord. A plugin that builds such a port in your theme's colors drops it in
+`~/.local/share/omaweb/ports/`, and OmaWeb serves it like any Catppuccin style,
+repainting open tabs when the plugin rebuilds it. `omaweb disable
+port:<name>` turns one off. OmaWeb never writes that folder: the plugin that
+made a port removes it.
 
 ## Turn it off or remove it
 
@@ -313,7 +324,11 @@ longer story of the family.
    `oklch()`, `lab()` and the other modern color functions is filled in and
    converted the way Dark Reader already does `rgb()` and `hsl()` (IPS
    forums build their whole palette that way; on a light theme the page
-   stayed dark under bars made light).
+   stayed dark under bars made light). From 1.7.35, a rule for a button
+   (its element named `btn`, `button`, `cta` or `primary`) keeps a real
+   color as a fill, with the theme's base for its text, through variables
+   too; and bare HSL parts (`hsl(var(--x, 0 0% 0%) / 0.12)`, as Discord
+   writes its fields) convert as HSL instead of turning into no color.
 
 5. **Fixes,** from
    [omaweb-fixes](https://github.com/AlxWolfenstein97/omaweb-fixes), kept

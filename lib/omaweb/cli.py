@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import browser, build, bundle, config, darkreader, fixes, palette, reader, scan, state, util, webext
+from . import browser, build, bundle, config, darkreader, fixes, palette, ports, reader, scan, state, util, webext
 
 # Where OmaWeb 1.0 kept its --load-extension asset extension; only used to
 # remove that old flag and folder.
@@ -44,7 +44,7 @@ def _set_enabled(ids: list[str], enabled: bool, *, quiet: bool = False) -> int:
         verb = "enabled" if enabled else "disabled"
         print(f"omaweb: {verb} {len(ids)} style(s) — applies on the next page load")
         index = util.read_json(util.index_path(), {}) or {}
-        known = {s.get("id") for s in index.get("styles") or []}
+        known = {s.get("id") for s in index.get("styles") or []} | {p["id"] for p in ports.load()}
         missing = [style_id for style_id in ids if style_id not in known]
         if missing:
             print("omaweb: note: ids not present in the current build: "
