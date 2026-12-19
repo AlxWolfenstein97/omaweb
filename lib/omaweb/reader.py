@@ -663,6 +663,11 @@ FILL_HOOKS = {
                             : variableReplaced;
                     };
                     const modified = modify();"""),
+    # The same, when the background-literals hook above returns first.
+    "var-bg-literal": ("""                            return __omawebBgLiterals(variableReplaced, theme, rule);""",
+                       """                            return property === "background"
+                                ? __omawebFillVar(sourceValue, rule, __omawebBgLiterals(variableReplaced, theme, rule))
+                                : __omawebBgLiterals(variableReplaced, theme, rule);"""),
     "var-text": ("""                    return replaceCSSVariablesNames(
                         sourceValue,
                         (v) => wrapTextColorVariableName(v),

@@ -303,7 +303,8 @@ check(ok and reader.INK_HOOK in ink and ink.count("function __omawebTextClip(") 
 check(reader.INK_HOOK not in reader.patch_script(sample + reader.INK_ANCHOR + "\n")[0],
       "reader: the gradient hook stays off when gradient colors changed upstream")
 lit, ok = reader.patch_script(sample + reader.LITERAL_ANCHOR + "\n" + reader.LITERAL_FIRST[0] + "\n")
-check(ok and reader.LITERAL_HOOK in lit and reader.LITERAL_FIRST[1] in lit
+check(ok and 'if (property !== "box-shadow") {' in lit and "__omawebBgLiterals(variableReplaced, theme, rule)" in lit
+      and reader.LITERAL_FIRST[1] in lit
       and lit.count("function __omawebBgLiterals(") == 1,
       "reader: colors beside a variable in a background are converted")
 check(reader.LITERAL_FIRST[1] not in reader.patch_script(sample + reader.LITERAL_FIRST[0] + "\n")[0],
