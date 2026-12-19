@@ -667,6 +667,11 @@ FILL_HOOKS = {
                         defaultFallback
                     );
                     return __omawebIsButton(rule) ? __omawebOnFill(rule, theme, __omawebText) : __omawebText;"""),
+    "rule-self": ("""                    let modRule = null;
+                    if (modDecs.length > 0) {""",
+                  """                    __omawebOnFillSelf(rule, theme, modDecs);
+                    let modRule = null;
+                    if (modDecs.length > 0) {"""),
     "var-define": ("""                    addModifiedValue(
                         VAR_TYPE_BG_COLOR,
                         wrapBgColorVariableName,
@@ -717,7 +722,26 @@ FILL_HELPER = r"""
         const bg = rule.style.getPropertyValue("background-color") || rule.style.getPropertyValue("background");
         const name = __omawebSingleVar(bg);
         if (name) return `var(--darkreader-omaweb-onfill${name}, ${normal})`;
-        return __omawebFillValue(bg, theme) ? roles.base : normal;
+        if (__omawebFillValue(bg, theme)) return roles.base;
+        return `var(--darkreader-omaweb-onfill-self, ${normal})`;
+    }
+    // Base button rule and color variant as two rules (.button sets the white
+    // text, .primary the green): the rule with the fill marks the element, and
+    // a button rule's text reads the mark. Any other solid background clears
+    // it, so a dark menu inside a filled bar keeps its own text.
+    function __omawebOnFillSelf(rule, theme, decs) {
+        if (!theme || !theme.omawebRoles || !rule || !rule.style) return;
+        const bg = rule.style.getPropertyValue("background-color") || rule.style.getPropertyValue("background");
+        if (!bg || bg.includes("var(")) return;
+        let rgb = null;
+        try { rgb = parseColorWithCache(bg.trim()); } catch (e) { return; }
+        if (!rgb || (rgb.a != null && rgb.a < 0.6)) return;
+        const fill = __omawebIsButton(rule) && __omawebFill(rgb, theme);
+        const prop = "--darkreader-omaweb-onfill-self";
+        decs.push({property: prop, important: false, sourceValue: bg, value: (t) => ({
+            declarations: [{property: prop, value: fill && t && t.omawebRoles ? t.omawebRoles.base : "initial"}],
+            onTypeChange: {addListener() {}, removeListeners() {}},
+        })});
     }
     function __omawebFillTwins(varName, sourceValue, theme, declarations, varValues) {
         const roles = theme && theme.omawebRoles;
