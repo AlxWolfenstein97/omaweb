@@ -219,6 +219,10 @@ touched.
   A full build (`omaweb apply`, the first after a new Catppuccin bundle)
   compiles everything in a few long-lived compilers, with icon filter colors
   and the safety scan remembered between builds.
+- **Some sites can't be recolored by the reader.** A site whose
+  stylesheets sit on another address behind a bot check (Cloudflare) answers
+  the reader's request for them with a refusal, so the reader never reads
+  them. A dark site like that stays in its own dark look on a light theme.
 - **A style broken by a site's redesign** gets fixed upstream by Catppuccin.
   Turn it off with `omaweb disable <style>` until then; the reader takes
   that site over.
@@ -310,6 +314,13 @@ tells the longer story.
    is filled in the body's color, as browsers do when a page leaves
    `<html>` uncolored, rather than the reader's base: a site in its own
    dark mode (GitLab's 404) doesn't end in a seam halfway down.
+   A page that was dark to begin with (a gaming forum, black with light
+   gray text) has its grays mirrored on a light theme: its black goes to
+   the theme's base, its white text to text, and the grays between to the
+   theme's steps between them. Dark Reader's own light mode keeps every
+   color's lightness order, which left such a page dark, or its panels light
+   under text left pale. The page's own background is read with the
+   reader's stylesheets off for that moment, so nothing flickers.
    On a light theme, words on a dark backdrop the reader left dark (a
    forced-dark hero, a dark photo or video poster behind a headline) get the
    theme's base, as Catppuccin puts text on its accents, where they'd
