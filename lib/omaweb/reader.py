@@ -316,11 +316,7 @@ PATCH_HELPER = r"""
         // color), which then took a hue's role and came out brown. Chroma, the
         // color actually there, decides.
         const chroma = src.s * (1 - Math.abs(2 * src.l - 1));
-        // On a page mirrored below, pale tinted text (Steam's light green
-        // button labels) is its light text: as a color it took its button's
-        // role, green on green.
-        const mirrored = theme.mode === 0 && theme.omawebDarkPage && kind === "text" && src.l > 0.75;
-        if (mirrored || src.s < 0.24 || chroma < 0.12 || src.l < 0.12 || src.l > 0.95) {
+        if (src.s < 0.24 || chroma < 0.12 || src.l < 0.12 || src.l > 0.95) {
             // A light theme on a page that was dark to begin with (a gaming
             // forum, black with light gray text): Dark Reader's light mode
             // keeps every color's lightness order, so the page stays dark, or
