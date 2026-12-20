@@ -495,8 +495,8 @@ purpose, so your accent shows wherever a Catppuccin style uses its own.
 
 Some icons are pictures, which a style can only recolor with a CSS filter.
 Catppuccin's library carries one filter per color, for its own four flavors
-only, so until 1.6.1 such icons kept Catppuccin's tints under every theme.
-`lib/omaweb/filters.py` now makes the same kind of filter for each of the
+only, which would leave such icons in Catppuccin's tints under every theme.
+`lib/omaweb/filters.py` makes the same kind of filter for each of the
 theme's colors: a role that still has Catppuccin's stock color keeps
 Catppuccin's filter, value for value, and any other color is solved (the
 usual search over the filter's six numbers, seeded by the color, so a theme
