@@ -46,8 +46,8 @@ your theme.
   omaweb disable <style>              # turn it off; enable turns it back on
   ```
 
-- **Mix themes.** Give the web a different theme than your desktop, like the
-  other Oma plugins:
+- **Mix themes.** Give the web a different theme than your desktop (a light
+  one for long reading, say), like the other Oma plugins:
 
   ```bash
   omaweb theme use tokyo-night    # the web stays Tokyo Night
