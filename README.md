@@ -320,7 +320,8 @@ tells the longer story.
    A page that was dark to begin with (a gaming forum, black with light
    gray text) has its grays mirrored on a light theme: its black goes to
    the theme's base, its white text to text, and the grays between to the
-   theme's steps between them. Dark Reader's own light mode keeps every
+   theme's steps between them, so a light button holding dark text turns
+   dark holding light. Dark Reader's own light mode keeps every
    color's lightness order, which left such a page dark, or its panels light
    under text left pale. The page's own background is read with the
    reader's stylesheets off for that moment, so nothing flickers.
