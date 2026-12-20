@@ -275,6 +275,14 @@ tells the longer story.
 
 ### Six pieces
 
+In plain words: the **compiler** turns Catppuccin's styles into your
+theme's colors; the **host** carries them from your files to the browser;
+the **extension** paints each page with them; the **reader** (Dark Reader's
+engine, with OmaWeb's patches) paints the sites no style covers, Google
+Docs' canvas included; the **fixes** are small patches it downloads for
+sites that need a nudge; and the **remap** points a site's own color
+settings at your theme. The details:
+
 1. **The compiler.** `omaweb apply` downloads Catppuccin's `import.json`
    bundle of [userstyles](https://github.com/catppuccin/userstyles) once
    (into `~/.cache/omarchy/omaweb/bundle/`), compiles every style with
