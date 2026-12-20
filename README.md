@@ -223,6 +223,9 @@ touched.
   stylesheets sit on another address behind a bot check (Cloudflare) answers
   the reader's request for them with a refusal, so the reader never reads
   them. A dark site like that stays in its own dark look on a light theme.
+- **A Google Docs page you have open keeps its old colors after a theme
+  switch** until Docs draws it again; reload it to recolor the whole page.
+  The rest of the site switches right away.
 - **A style broken by a site's redesign** gets fixed upstream by Catppuccin.
   Turn it off with `omaweb disable <style>` until then; the reader takes
   that site over.
@@ -387,7 +390,8 @@ tells the longer story.
    theme). `@canvas on` recolors what a page draws on 2D canvases as
    it draws it (Google Docs' pages): the canvas's paper on base, whether the
    page draws it light or dark, grays from there to text, colors to
-   their role.
+   their role. What's already drawn keeps its colors until the page draws it
+   again: after a theme switch, reload the page to recolor all of it.
 
 6. **The remap,** in the extension. On a page no style covers whose site a
    fix picks (`@remap on`), or on every such page with the remap `on`, once the
