@@ -8,9 +8,8 @@ Dark Reader's per-site fixes list, and updates both the way the Catppuccin
 bundle is updated: at install, and at most once a week after
 ``omarchy update``.
 
-The engine gets the live theme's colours (the same mapping the Dark Reader
-settings export uses), so a theme switch repaints these pages too, with no
-settings import.
+The engine gets the live theme's colours, so a theme switch repaints these
+pages too, with no settings import.
 
 Two engines, two switches (config ``engines``):
 
@@ -230,8 +229,8 @@ SNAP_ROLES = ("red", "peach", "yellow", "green", "teal", "mauve", "pink",
 
 
 def theme(index: dict[str, Any]) -> dict[str, Any]:
-    """The engine's theme: the colours the Dark Reader export uses, plus the
-    theme's Catppuccin roles for the accent patch."""
+    """The engine's theme: the theme's background, text and selection colours
+    in Dark Reader's terms, plus its Catppuccin roles for the accent patch."""
     info = index.get("theme") or {}
     scheme = darkreader._scheme(info)  # noqa: SLF001
     mode = scheme.pop("mode")

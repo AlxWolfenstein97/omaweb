@@ -99,7 +99,8 @@ Many sites keep their palette in CSS variables. On the sites a fix picks,
 OmaWeb reads those variables as the page loads and points each one at your
 theme, the way Catppuccin places colors: grays by where they sit between
 the page and its text, colors by hue, pale tints as tints of your
-background. Across the top thousand sites Dark Reader did as well or better
+background. Across the 650 or so sites OmaWeb's test runs check (popular
+sites, Linux distros and the ones I use) Dark Reader did as well or better
 on nearly every page, so the remap only runs where it measured better. If
 a remapped page doesn't land on your theme, OmaWeb backs the remap out and
 the reader takes the page. `omaweb engine remap on` tries the remap first
@@ -430,7 +431,7 @@ installs the extension on its next start, and a newer pack on a later start.
   unpacked).
 - **A native host registration** in each browser's config folder.
 - **Two hooks:** `~/.config/omarchy/hooks/theme-set.d/omaweb` runs
-  `omaweb sync` (rebuild, then refresh the Dark Reader file) on every theme
+  `omaweb sync` (rebuild, and repack the extension if OmaWeb changed) on every theme
   switch, and `~/.config/omarchy/hooks/post-update.d/omaweb` runs
   `omaweb refresh --if-older 7` after `omarchy update`, then builds the
   current theme in full if it isn't built yet (so later switches compile
@@ -469,26 +470,6 @@ installs the extension on its next start, and a newer pack on a later start.
 `omaweb state export` writes these choices to one JSON file and
 `omaweb state import FILE [--replace]` merges them on another machine. It
 holds no credentials, but it does name sites you care about.
-
-### The Dark Reader file
-
-Only for people who keep the Dark Reader extension instead of the reader.
-It holds:
-
-- the theme's background and text, its muted shade for selection (the
-  surface2 slot Catppuccin's own Dark Reader recipe uses) and `surface1` for
-  the scrollbar, with Dark Reader's dynamic mode;
-- `mode` 1 for dark themes and 0 for light ones, so a light theme gets a
-  light web;
-- `disabledFor`: every site an enabled OmaWeb style paints, plus your
-  unthemed sites. Regular expressions stay regular expressions, and path
-  prefixes keep their path, so Dark Reader isn't turned off for a whole
-  domain when OmaWeb only paints part of it;
-- `detectDarkTheme: true`, so sites with their own dark mode are left alone.
-
-The import replaces Dark Reader's theme and site lists, and keeps its other
-settings. Catppuccin's manual Dark Reader recipe works the same way, with the
-colors copied by hand instead of from `colors.toml`.
 
 ### Colors
 

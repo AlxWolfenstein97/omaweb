@@ -861,7 +861,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--timeout", type=int, default=90)
     p.set_defaults(func=cmd_apply)
 
-    p = sub.add_parser("sync", help="theme-switch step: rebuild and refresh Dark Reader's file")
+    p = sub.add_parser("sync", help="theme-switch step: rebuild for the new theme")
     p.set_defaults(func=cmd_sync)
 
     p = sub.add_parser("refresh", help="fetch a newer Catppuccin bundle and rebuild if it changed")
