@@ -322,13 +322,18 @@ PATCH_HELPER = r"""
             // keeps every color's lightness order, so the page stays dark, or
             // its panels go light under text left pale. Its grays are mirrored
             // instead: the darkest to base, the lightest to text, by the
-            // theme's own steps between them.
+            // theme's own steps between them. Fills and text both take the
+            // whole ramp: a light button holding dark text (Suno's) turns dark
+            // holding light, where their own steps met as gray on gray.
             if (theme.mode === 0 && theme.omawebDarkPage && roles.text && roles.base) {
                 const out = __omawebParse(color);
                 const lt = __omawebLum(__omawebParse(roles.text)), lb = __omawebLum(__omawebParse(roles.base));
                 const want = lt + (1 - src.l) * (lb - lt);
+                const names = kind === "background" || kind === "text"
+                    ? [...__omawebGrays.background, ...__omawebGrays.text.slice().reverse()]
+                    : __omawebGrays[kind] || [];
                 let best = null, gap = Infinity;
-                for (const name of __omawebGrays[kind] || []) {
+                for (const name of names) {
                     const c = roles[name] && __omawebParse(roles[name]);
                     if (!c) continue;
                     const d = Math.abs(__omawebLum(c) - want);
