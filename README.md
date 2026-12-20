@@ -89,9 +89,11 @@ its base, mantle and surfaces, borders on its surfaces. Filled buttons (Log In,
 Sign up) stay filled: your accent, or your theme's color for their hue, with
 dark text on it. QR codes stay black on white, so your phone can read them.
 
-A Catppuccin style gets checked once its page loads: if most of the page
-is still off your theme (a logged-out front page the style wasn't written
-for, say), that page goes to the reader instead of staying white.
+A Catppuccin style gets checked once its page loads, and again a few
+seconds later (an app's loading screen can pass where its sign-in page
+doesn't): if most of the page is still off your theme (a logged-out front
+page the style wasn't written for, say), that page goes to the reader
+instead of staying white.
 
 ## A few sites: the remap
 

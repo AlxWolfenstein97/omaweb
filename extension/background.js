@@ -947,9 +947,14 @@ function remapPage(roles, min, extra) {
 function checkStyle(roleColors, twinColors = []) {
   if (globalThis.__omawebStyleCheck) return true;
   globalThis.__omawebStyleCheck = true;
-  const run = () => setTimeout(() => {
-    globalThis.__omawebStyleCheck = false;
-    if (!globalThis.__omawebSheet || !document.adoptedStyleSheets.includes(globalThis.__omawebSheet)) return;
+  // Two looks: a single-page app's loading screen can pass the first while
+  // the page it opens to (WhatsApp's sign-in) is off the theme.
+  const look = (wait, last) => setTimeout(() => {
+    if (last) globalThis.__omawebStyleCheck = false;
+    if (!globalThis.__omawebSheet || !document.adoptedStyleSheets.includes(globalThis.__omawebSheet)) {
+      globalThis.__omawebStyleCheck = false;
+      return;
+    }
     const ctx = document.createElement("canvas").getContext("2d", {willReadFrequently: true});
     const rgba = (c) => {
       ctx.clearRect(0, 0, 1, 1);
@@ -989,10 +994,14 @@ function checkStyle(roleColors, twinColors = []) {
     if (seen.length >= 10 && on / seen.length < 0.5) {
       // Kept in the page: a single-page app's next in-app address is a new
       // page to the worker, which also forgets when Chrome puts it to sleep.
+      globalThis.__omawebStyleCheck = false;
       globalThis.__omawebStyleMissed = location.origin;
       chrome.runtime.sendMessage({omaweb: "style-failed"}).catch(() => {});
+    } else if (!last) {
+      look(4500, true);
     }
-  }, 1500);
+  }, wait);
+  const run = () => look(1500, false);
   if (document.readyState === "complete") run();
   else addEventListener("load", run, {once: true});
   return true;
