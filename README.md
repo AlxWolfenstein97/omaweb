@@ -144,13 +144,13 @@ or the styles in Stylus. `omaweb doctor` points it out.
 
 ### Fixes for broken sites
 
-Sometimes a site's redesign slips past the Catppuccin style. YouTube did: it
-moved its colors to new scrambled names the style doesn't reach, so the page
-stayed YouTube's own dark gray. OmaWeb fills gaps like that with small fixes
-from [omaweb-fixes](https://github.com/AlxWolfenstein97/omaweb-fixes), its own
-repository. A fix names theme roles (background, text, accent) instead of
-colors, so it works in every theme. The YouTube fix is rebuilt every day from
-YouTube's live stylesheet, so the next reshuffle gets caught within a day.
+Sometimes a site's redesign slips past the Catppuccin style, or Dark
+Reader's engine guesses a part wrong. OmaWeb fills gaps like that with small
+fixes from [omaweb-fixes](https://github.com/AlxWolfenstein97/omaweb-fixes),
+its own repository. A fix names theme roles (background, text, accent)
+instead of colors, so it works in every theme. Sites that keep renaming
+their colors get a fix rebuilt every day from their live stylesheet, so the
+next reshuffle is followed within a day.
 
 New fixes arrive with the weekly refresh, or right away with
 `omaweb engine fetch`. `omaweb engine fixes off` turns them off.
