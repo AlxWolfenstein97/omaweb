@@ -28,7 +28,7 @@ def once(text: str, needle: str) -> bool:
 
 
 def main() -> int:
-    latest = json.loads(reader._get(reader.REGISTRY_URL).decode("utf-8"))
+    latest = json.loads(reader._get(reader.LATEST_URL).decode("utf-8"))
     tarball = reader._get(str(latest["dist"]["tarball"]), timeout=120)
     reader._check_integrity(tarball, str(latest["dist"].get("integrity") or ""))
     # Read the way OmaWeb reads its copy (read_text): Dark Reader ships CRLF.
@@ -59,10 +59,22 @@ def main() -> int:
     lines += [f"- {'ok' if good else '**MISSING**'}: {name}" for name, good in checks.items()]
     report = "\n".join(lines) + "\n"
     print(report)
-    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
         with open(path, "a") as out:
             out.write(report)
-    return 0 if all(checks.values()) else 1
+    if not all(checks.values()):
+        return 1
+    if latest["version"] != reader.PINNED_VERSION:
+        note = (f"Dark Reader {latest['version']} fits OmaWeb's patches; the pin is "
+                f"{reader.PINNED_VERSION}. Move PINNED_VERSION and PINNED_INTEGRITY "
+                f"({latest['dist'].get('integrity')}) in lib/omaweb/reader.py.")
+        print(f"::notice::{note}")
+        if path:
+            with open(path, "a") as out:
+                out.write(f"\n**Pin can move:** {note}\n")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

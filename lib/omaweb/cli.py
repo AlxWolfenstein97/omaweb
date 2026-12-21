@@ -567,6 +567,8 @@ def cmd_browser(args: argparse.Namespace) -> int:
             _print_json(info)
             return 0
         print(f"extension id: {info['id'] or 'not built — run: omaweb browser install'}")
+        print(f"system copy:  {info['staged']}"
+              + ("" if info["staged"] in ("current", "not built") else " — run: omaweb browser install"))
         for row in info["browsers"]:
             print(f"{row['browser']:<12} policy {row['policy']:<11} "
                   f"host {'yes' if row['host'] else 'no':<4} "
@@ -712,7 +714,9 @@ def cmd_status(args: argparse.Namespace) -> int:
     age = bundle.age_days()
     print(f"bundle:  {'not fetched' if age is None else f'{age:.0f} day(s) old'} "
           "(refreshed after omarchy update when older than a week; now: omaweb fetch)")
-    print(f"extension: {ext['id'] or 'not installed — run: omaweb browser install'}")
+    print(f"extension: {ext['id'] or 'not installed — run: omaweb browser install'}"
+          + ("" if ext["staged"] in ("current", "not built")
+             else f" (system copy {ext['staged']} — run: omaweb browser install)"))
     for row in ext["browsers"]:
         print(f"  {row['browser']:<12} policy {row['policy']}, "
               f"{'installed' if row['installed'] else 'not installed yet (restart the browser)'}")
@@ -782,6 +786,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     ext = webext.status()
     _check(rows, "PASS" if ext["crx"] else "WARN", "extension",
            f"{ext['id']} ({ext['crx']})" if ext["crx"] else "not built — run: omaweb browser install")
+    if ext["crx"]:
+        _check(rows, "PASS" if ext["staged"] == "current" else "WARN", "system copy",
+               f"{webext.STAGE_DIR} {ext['staged']}"
+               + ("" if ext["staged"] == "current" else " — run: omaweb browser install"))
     report = browser.detect_report()
     _check(rows, "PASS" if report["installed"] else "WARN", "browsers",
            ", ".join(report["installed"]) or "none detected — install a Chromium-family browser")

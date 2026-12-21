@@ -4,10 +4,15 @@ This follows how Omarchy ships its own browser extensions:
 
   - The extension is packed into a .crx with a key made once on this machine,
     and force-installed through each browser's enterprise policy directory
-    (ExtensionInstallForcelist pointing at a local updates.xml). Branded
-    Chrome ignores --load-extension since Chrome 137, and policy works the
-    same in Chrome, Chromium, Brave and Edge. Writing the policy needs root
-    once; everything else lives in the user's home.
+    (ExtensionInstallForcelist pointing at an updates.xml). Branded Chrome
+    ignores --load-extension since Chrome 137, and policy works the same in
+    Chrome, Chromium, Brave and Edge.
+  - The policy is machine-wide, so what it points at is too: the .crx and
+    updates.xml are built in the user's home and then installed root-owned
+    into /usr/local/share/omaweb, from a terminal with sudo. The desktop
+    account can't change the extension other profiles or accounts load; a
+    new build (only an OmaWeb update makes one: Dark Reader is pinned) waits
+    there until it's installed the same way.
   - A native messaging host manifest per browser lets the extension talk to
     bin/omaweb-host, which serves the compiled CSS.
 
@@ -75,6 +80,18 @@ def updates_path() -> Path:
     return root() / "updates.xml"
 
 
+# Where the browsers read the extension from: root-owned, installed by sudo.
+STAGE_DIR = Path("/usr/local/share/omaweb")
+
+
+def staged_crx() -> Path:
+    return STAGE_DIR / "OmaWeb.crx"
+
+
+def staged_updates() -> Path:
+    return STAGE_DIR / "updates.xml"
+
+
 def ensure_key() -> Path:
     key = key_path()
     if not key.exists():
@@ -108,7 +125,7 @@ def _manifest(version: str) -> dict[str, Any]:
     manifest["key"] = base64.b64encode(public_der()).decode("ascii")
     # Without it, Chrome checks the Web Store for updates of a policy-installed
     # extension, finds nothing, and keeps the first version it installed.
-    manifest["update_url"] = f"file://{updates_path()}"
+    manifest["update_url"] = f"file://{staged_updates()}"
     return manifest
 
 
@@ -141,10 +158,9 @@ def build() -> dict[str, Any]:
     stamp = root() / "build.sha256"
     fresh = (stamp.exists() and stamp.read_text().strip() == fingerprint
              and crx_path().exists() and updates_path().exists())
-    # The browser only takes a build with a higher version, and the engine
-    # updates between plugin releases, so every new build adds one to a
-    # fourth number: 1.2.0.1, 1.2.0.2, ... A plugin release starts a higher
-    # base, which still sorts above.
+    # The browser only takes a build with a higher version, so every new
+    # build adds one to a fourth number: 1.2.0.1, 1.2.0.2, ... A plugin
+    # release starts a higher base, which still sorts above.
     serial_path = root() / "build.serial"
     try:
         serial = int(serial_path.read_text().strip())
@@ -178,7 +194,7 @@ def build() -> dict[str, Any]:
             "<?xml version='1.0' encoding='UTF-8'?>\n"
             "<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>\n"
             f"  <app appid='{extension_id()}'>\n"
-            f"    <updatecheck codebase='file://{crx_path()}' version='{manifest['version']}' />\n"
+            f"    <updatecheck codebase='file://{staged_crx()}' version='{manifest['version']}' />\n"
             "  </app>\n"
             "</gupdate>\n"
         ))
@@ -191,8 +207,41 @@ def build() -> dict[str, Any]:
             "version": manifest["version"]}
 
 
+def stage_state() -> str:
+    """Is the root-owned copy the browsers read the build made here?"""
+    if not crx_path().exists() or not updates_path().exists():
+        return "not built"
+    try:
+        if not staged_crx().exists() or not staged_updates().exists():
+            return "missing"
+        same = (staged_crx().read_bytes() == crx_path().read_bytes()
+                and staged_updates().read_bytes() == updates_path().read_bytes())
+    except OSError:
+        return "unreadable"
+    if not same:
+        return "outdated"
+    st = STAGE_DIR.stat()
+    return "current" if st.st_uid == 0 and not st.st_mode & 0o022 else "not root's"
+
+
+def stage(*, interactive: bool) -> dict[str, Any]:
+    """Install the build root-owned where the policy points (sudo)."""
+    state = stage_state()
+    if state in ("current", "not built"):
+        return {"dir": str(STAGE_DIR), "state": state}
+    # The .crx first, then the updates.xml that names it: a browser never
+    # reads an updates.xml whose .crx isn't there yet.
+    ok = (_sudo(["install", "-d", "-m", "0755", "-o", "root", "-g", "root", str(STAGE_DIR)],
+                interactive=interactive)
+          and _sudo(["install", "-m", "0644", "-o", "root", "-g", "root",
+                     str(crx_path()), str(staged_crx())], interactive=interactive)
+          and _sudo(["install", "-m", "0644", "-o", "root", "-g", "root",
+                     str(updates_path()), str(staged_updates())], interactive=interactive))
+    return {"dir": str(STAGE_DIR), "state": "installed" if ok else f"{state} (needs sudo)"}
+
+
 def policy_json() -> str:
-    entry = f"{extension_id()};file://{updates_path()}"
+    entry = f"{extension_id()};file://{staged_updates()}"
     return json.dumps({"ExtensionInstallForcelist": [entry]}, indent=2) + "\n"
 
 
@@ -225,8 +274,9 @@ def _sudo(args: list[str], *, interactive: bool) -> bool:
 
 
 def install_policy(browsers: list[str], *, interactive: bool) -> list[dict[str, Any]]:
-    """Write the force-install policy where it is missing or stale (root)."""
-    rows = []
+    """Install the build root-owned, then write the force-install policy
+    where it is missing or stale (root)."""
+    rows = [stage(interactive=interactive)]
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tmp:
         tmp.write(policy_json())
         staged = tmp.name
@@ -246,6 +296,9 @@ def install_policy(browsers: list[str], *, interactive: bool) -> list[dict[str, 
 
 def remove_policy(*, interactive: bool) -> list[dict[str, Any]]:
     rows = []
+    if STAGE_DIR.exists():
+        ok = _sudo(["rm", "-rf", "--", str(STAGE_DIR)], interactive=interactive)
+        rows.append({"dir": str(STAGE_DIR), "state": "removed" if ok else "left (needs sudo)"})
     for directory in dict.fromkeys(POLICY_DIRS.values()):
         path = directory / POLICY_FILE
         if not path.exists():
@@ -318,6 +371,7 @@ def status() -> dict[str, Any]:
     return {
         "id": extension_id(),
         "crx": str(crx_path()) if crx_path().exists() else None,
+        "staged": stage_state(),
         "browsers": [
             {
                 "browser": name,

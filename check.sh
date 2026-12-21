@@ -834,6 +834,7 @@ PY
 note "extension install pieces"
 python3 - "$here" <<'PY' || fail=1
 import json, sys
+from pathlib import Path
 sys.path.insert(0, sys.argv[1] + "/lib")
 from omaweb import browser, webext
 
@@ -847,8 +848,19 @@ ext = webext.extension_id()
 check(len(ext) == 32 and set(ext) <= set("abcdefghijklmnop"), "per-machine extension id")
 check(webext.key_path().stat().st_mode & 0o077 == 0, "signing key is private (0600)")
 policy = json.loads(webext.policy_json())
-check(policy == {"ExtensionInstallForcelist": [f"{ext};file://{webext.updates_path()}"]},
+check(policy == {"ExtensionInstallForcelist": [f"{ext};file:///usr/local/share/omaweb/updates.xml"]},
       "policy uses ExtensionInstallForcelist, not Omarchy's ExtensionSettings")
+check(not str(webext.staged_updates()).startswith(str(Path.home())),
+      "policy points at the root-owned system copy, not the home")
+calls = []
+webext._sudo = lambda args, interactive: calls.append(args) or False
+webext.stage_state = lambda: "outdated"
+row = webext.stage(interactive=False)
+check(row["state"] == "outdated (needs sudo)", "an outdated system copy waits for sudo")
+check(calls and calls[0][:2] == ["install", "-d"], "system copy is made with install, root-owned")
+from omaweb import reader as _r
+check(_r.REGISTRY_URL.endswith("/darkreader/" + _r.PINNED_VERSION) and _r.PINNED_INTEGRITY.startswith("sha512-"),
+      "Dark Reader is pinned by version and hash")
 written = webext.install_hosts(["chrome", "chromium"])
 check(len(written) == 2, "host registered for chrome and chromium")
 host = json.loads(open(written[0]).read())

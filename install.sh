@@ -158,8 +158,8 @@ policy_remind() {
   fi
   omarchy-notification-wait >/dev/null 2>&1 || true
   if omarchy-notification-send --app-name OmaWeb -u normal --sticky --transient -g "󰖟" \
-    "OmaWeb isn't in every browser yet" \
-    "A browser installed since needs OmaWeb's policy, which needs your password." \
+    "OmaWeb's browser extension needs your password" \
+    "An OmaWeb update or a browser installed since: the extension and its policy go in root-owned, with sudo." \
     --action "Set it up" omarchy-launch-floating-terminal-with-presentation \
     --with omaweb browser install >/dev/null 2>&1; then
     { mkdir -p "${stamp%/*}" && : >"$stamp"; } 2>/dev/null || true
@@ -171,7 +171,8 @@ install_args=(--quiet)
 (( no_policy )) && install_args+=(--no-policy)
 if (( quiet )); then
   # The shell's start-up run never asks sudo for anything. A browser
-  # installed since (Omarchy's Install > Browser) has no policy yet; say so
+  # installed since (Omarchy's Install > Browser) has no policy yet, and an
+  # OmaWeb update's extension build isn't in the root-owned copy yet; say so
   # with a notification, once per login, the way Omarchy announces pending
   # migrations: a click opens a terminal that writes it and asks for the
   # password there.

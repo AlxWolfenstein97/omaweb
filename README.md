@@ -302,10 +302,11 @@ settings at your theme. The details:
    and adds the CSS after the page's own stylesheets, as Stylus does, so the
    style wins ties. When the host reports a new index, it swaps the CSS in
    every open tab: that's the live repaint.
-4. **The reader,** Dark Reader's dynamic engine. `omaweb engine fetch` (and
-   the weekly refresh) downloads the `darkreader` package from npm into
-   `~/.local/share/omaweb/reader/`, checks it against npm's sha512 integrity
-   value before keeping it, and takes Dark Reader's
+4. **The reader,** Dark Reader's dynamic engine, pinned to the release
+   OmaWeb's patches were checked against. `omaweb engine fetch` downloads
+   that release of the `darkreader` package from npm into
+   `~/.local/share/omaweb/reader/`, keeps it only if its sha512 matches the
+   one OmaWeb ships, and (with the weekly refresh) takes Dark Reader's
    `dynamic-theme-fixes.config` from its GitHub repository, as Dark Reader's
    own extension does. The engine is packed into the extension next to its
    license. On a page no style covers, the extension runs it with the
@@ -354,10 +355,11 @@ settings at your theme. The details:
    (text, background, border): a colored text becomes the theme's color for
    its hue (blues and purples the accent, as Catppuccin's styles put links),
    and a colored background or border keeps Dark Reader's lightness with the
-   theme's hue. If a Dark Reader update renames those functions, the engine
-   ships unpatched and `omaweb doctor` says so. A weekly GitHub job tries
-   every patch on the newest Dark Reader (`tests/darkreader_newest.py`), so
-   a moved spot shows up there first.
+   theme's hue. A weekly GitHub job tries every patch on the newest Dark
+   Reader (`tests/darkreader_newest.py`): a moved spot shows up there, and
+   when everything fits, the pin moves in the next OmaWeb update. If a pin
+   ever moves onto a release that renamed those functions, the engine ships
+   unpatched and `omaweb doctor` says so.
 
    A few smaller patches ride with it, each hooked into a line or two of
    Dark Reader and dropped on its own if an update changes them:
@@ -428,17 +430,24 @@ settings at your theme. The details:
 
 The extension is packed and signed on your machine with a key that never
 leaves it (`~/.local/share/omaweb/webext/key.pem`, mode 0600), so its id is
-per-machine. A browser policy points at a local `updates.xml`: the browser
-installs the extension on its next start, and a newer pack on a later start.
+per-machine. The policy is machine-wide, so what it points at is too: the
+packed extension and its `updates.xml` are copied root-owned into
+`/usr/local/share/omaweb` with `sudo`, and nothing in your home can change
+what the browsers load. The browser installs the extension on its next
+start. Only an OmaWeb update makes a new build (Dark Reader is pinned); it
+waits until `omaweb browser install` copies it over, and a notification
+offers a terminal for that. The browser takes it on its next start.
 
 ### What it writes
 
+- **The system copy, with `sudo` from a terminal:** `OmaWeb.crx` and
+  `updates.xml` in `/usr/local/share/omaweb`, root-owned.
 - **One policy file per browser, with `sudo` from a terminal:** `omaweb.json`
   holding a single `ExtensionInstallForcelist` entry, in
   `/etc/opt/chrome/policies/managed`, `/etc/chromium/policies/managed`,
   `/etc/brave/policies/managed` (Brave and Brave Origin) or
-  `/etc/opt/edge/policies/managed`. Omarchy's own
-  `omarchy-extensions.json` isn't touched. Nothing else goes into `/etc`.
+  `/etc/opt/edge/policies/managed`, pointing at the system copy. Omarchy's
+  own `omarchy-extensions.json` isn't touched. Nothing else goes into `/etc`.
   `install.sh --no-policy` skips this; then load
   `~/.local/share/omaweb/webext/OmaWeb` by hand (Developer mode, Load
   unpacked).
@@ -549,9 +558,10 @@ and checks that every filter paints the color it was made for.
 config, so `install.sh` asks first; `--yes` answers yes, and
 `--no-theme-hook` leaves both hooks out. `omaweb browser status` shows, per
 browser, whether the policy is current, the host is registered and the
-extension installed. The policy covers every profile of a browser.
+extension installed, and whether the system copy is current. The policy
+covers every profile of a browser.
 
-`uninstall.sh` removes the policy files (`sudo`), host registrations, both
+`uninstall.sh` removes the policy files and the system copy (`sudo`), host registrations, both
 hooks, the packed extension and key, the built styles, Dark Reader's engine
 and the `omaweb` link,
 and keeps your config. `--yes` also removes `~/.config/omaweb` and the plugin.

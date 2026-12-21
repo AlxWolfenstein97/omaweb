@@ -36,7 +36,15 @@ from urllib.parse import urlparse
 
 from . import config, darkreader, util
 
-REGISTRY_URL = "https://registry.npmjs.org/darkreader/latest"
+# Dark Reader's engine, pinned to the release OmaWeb's patches were checked
+# against, by version and npm's sha512. The extension then changes only when
+# OmaWeb does. A weekly GitHub job (tests/darkreader_newest.py) says when a
+# newer release fits; the pin moves in an OmaWeb update after that.
+PINNED_VERSION = "4.9.135"
+PINNED_INTEGRITY = ("sha512-h/gmS/KzY8HgmsgOSFh7ssJnsC5ymuhIwZqxksPKCS1K400OUJyjDPZN1L2YIrz"
+                    "X+oezhVUNnCDZPfmPUvdJNA==")
+REGISTRY_URL = f"https://registry.npmjs.org/darkreader/{PINNED_VERSION}"
+LATEST_URL = "https://registry.npmjs.org/darkreader/latest"
 FIXES_URL = ("https://raw.githubusercontent.com/darkreader/darkreader/main/"
              "src/config/dynamic-theme-fixes.config")
 
@@ -121,16 +129,18 @@ def fetch(*, quiet: bool = False) -> dict[str, Any]:
     result: dict[str, Any] = {"engine": False, "fixes": False, "error": None}
     info = meta()
     try:
-        latest = json.loads(_get(REGISTRY_URL).decode("utf-8"))
-        ver = str(latest.get("version") or "")
-        dist = latest.get("dist") or {}
-        if ver and (ver != info.get("version") or not available()):
+        if (info.get("version") != PINNED_VERSION or info.get("integrity") != PINNED_INTEGRITY
+                or not available()):
+            pkg = json.loads(_get(REGISTRY_URL).decode("utf-8"))
+            dist = pkg.get("dist") or {}
+            if str(pkg.get("version")) != PINNED_VERSION or dist.get("integrity") != PINNED_INTEGRITY:
+                raise ValueError(f"npm's Dark Reader {PINNED_VERSION} isn't the one OmaWeb checked")
             tarball = _get(str(dist.get("tarball")), timeout=120)
-            _check_integrity(tarball, str(dist.get("integrity") or ""))
+            _check_integrity(tarball, PINNED_INTEGRITY)
             for name, data in _unpack(tarball).items():
-                util.atomic_write(root() / name, data)
-            info.update({"version": ver, "integrity": dist.get("integrity"),
-                         "license": latest.get("license") or "MIT"})
+                util.atomic_write(root() / name, data, mode=0o644)
+            info.update({"version": PINNED_VERSION, "integrity": PINNED_INTEGRITY,
+                         "license": pkg.get("license") or "MIT"})
             result["engine"] = True
         got = bundle.download(FIXES_URL, fixes_path(),
                               etag=None if not fixes_path().exists() else info.get("fixesEtag"),
