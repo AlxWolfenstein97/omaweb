@@ -826,6 +826,13 @@ LIGHT_HALF = re.compile(r"(const schemeColor = )isSystemDarkModeEnabled\(\)\s*\?
 # untouched, so on a light theme their dark page stayed dark under bars the
 # reader had made light. The modern color functions take the same path; the
 # canvas Dark Reader reads them with takes calc() inside them. Optional.
+# Dark Reader's fallback paints the page color on both html and body. The
+# root already fills the whole window, and a painted body covers anything a
+# site lays behind its content (z-index -1): Zillow's hero photo vanished and
+# left its white headline on the light page. The root alone paints the page.
+BODY_UNDER = ('isIFrame ? "" : "html, body",', 'isIFrame ? "" : "html",')
+
+
 CONSTRUCTED = (r"value.match(/^\s*(rgb|hsl)a?\(/)",
                r"value.match(/^\s*(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/)")
 
@@ -839,6 +846,8 @@ def patch_script(text: str) -> tuple[str, bool]:
     text = LIGHT_HALF.sub(r"\1match[1];", text, count=1)
     if text.count(CONSTRUCTED[0]) == 1:
         text = text.replace(*CONSTRUCTED)
+    if text.count(BODY_UNDER[0]) == 1:
+        text = text.replace(*BODY_UNDER)
     for kind, anchor in PATCH_TARGETS.items():
         name = anchor.split("(")[0].split()[-1]
         inner = f"__omaweb{name}"

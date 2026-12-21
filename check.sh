@@ -445,6 +445,8 @@ console.log(bad.length ? "BAD " + bad.join(" ;; ") : "ok");
           + ("" if ran.stdout.strip() == "ok" else f" ({(ran.stdout + ran.stderr).strip()[:300]})"))
 hp, ok = reader.patch_script(sample + reader.HSL_PARTS[0] + "\n")
 check(ok and reader.HSL_PARTS[1] in hp and hp.count("function __omawebHslIn(") == 1, "reader: the HSL parts hook applies where its anchor is")
+bp, ok = reader.patch_script(sample + "        " + reader.BODY_UNDER[0] + "\n")
+check(ok and reader.BODY_UNDER[1] in bp and reader.BODY_UNDER[0] not in bp, "reader: the page color goes on the root only, not over what sits behind the body")
 from omaweb import fixes as fixmod
 twin = fixmod.opposite({"base": "#1e1e2e", "text": "#cdd6f4", "crust": "#11111b", "blue": "#89b4fa"})
 check(twin["base"] > "#d" and twin["text"] < "#4" and twin["crust"] < twin["base"],
