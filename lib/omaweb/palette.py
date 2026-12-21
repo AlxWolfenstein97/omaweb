@@ -10,7 +10,6 @@ the user's accent follows the desktop instead of Catppuccin's stock purple.
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 from typing import Any
 

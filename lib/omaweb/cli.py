@@ -193,7 +193,6 @@ def cmd_reset(args: argparse.Namespace) -> int:
 
     try:
         build.apply(quiet=True, no_fetch=True)
-        index = build.load_index()
     except Exception as exc:  # noqa: BLE001
         print(f"omaweb: cleared the config, but the rebuild failed: {exc}",
               file=sys.stderr)
