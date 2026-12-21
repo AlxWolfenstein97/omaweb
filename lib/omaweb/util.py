@@ -108,18 +108,26 @@ def read_json(path: Path, default: Any = None) -> Any:
 
 
 def atomic_write(path: Path, data: str | bytes, mode: int | None = None) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    """Replace a file in one step. A link is followed and the file it points
+    at is replaced (a dotfile stays linked); an existing file keeps its
+    permissions unless mode says otherwise, a new one gets 0644."""
+    target = Path(os.path.realpath(path))
+    if mode is None:
+        try:
+            mode = target.stat().st_mode & 0o7777
+        except OSError:
+            mode = 0o644
+    target.parent.mkdir(parents=True, exist_ok=True)
     if isinstance(data, str):
         data = data.encode("utf-8")
-    fd, tmp = tempfile.mkstemp(prefix="." + path.name + ".", dir=str(path.parent))
+    fd, tmp = tempfile.mkstemp(prefix="." + target.name + ".", dir=str(target.parent))
     try:
+        os.fchmod(fd, mode)
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
-        if mode is not None:
-            os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        os.replace(tmp, target)
     finally:
         try:
             os.unlink(tmp)

@@ -1122,6 +1122,9 @@ PY
 note "doctor"
 if "$bin" doctor; then ok "doctor"; else bad "doctor"; fi
 
+if python3 "$here/tests/atomic_write_links.py" "$here/lib/omaweb/util.py" >/dev/null; then
+  ok "atomic_write: links kept, permissions kept"; else bad "atomic_write keeps links and permissions"; fi
+
 if (( fail )); then
   printf '\nomaweb check: FAILED\n'
   exit 1

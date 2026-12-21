@@ -185,6 +185,9 @@ touched.
   (in the terminal and as a notification) when OmaWeb or my other plugins
   have a newer version. It only looks, from a post-update hook at
   `~/.config/omarchy/hooks/post-update.d/io.github.alxwolfenstein97.omaweb-update-notice`.
+  `install.sh` asks first (`--yes` counts as yes); the quiet start-up never
+  turns it on by itself, and it leaves alone any hook of that name it didn't
+  write.
   On its own, once a week after `omarchy update`, OmaWeb refreshes
   Catppuccin's site styles, Dark Reader's engine and its fixes, and its own
   site fixes; OmaWeb's code is what `omarchy plugin update` brings.
