@@ -12,5 +12,5 @@ link = d / ".bashrc"; link.symlink_to(real)
 aw(link, "new\n")
 r = [("link kept", link.is_symlink()), ("real file updated", real.read_text() == "new\n"),
      ("permissions kept", (real.stat().st_mode & 0o777) == 0o600)]
-aw(d / "fresh", "x\n"); r.append(("new file 0644", (os.stat(d / "fresh").st_mode & 0o777) == 0o644))
+aw(d / "fresh", "x\n"); r.append(("new file owner-only", (os.stat(d / "fresh").st_mode & 0o777) == 0o600))
 print(" ".join(f"{n}={'ok' if v else 'FAIL'}" for n, v in r)); sys.exit(0 if all(v for _, v in r) else 1)

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
-VERSION = "1.7.56"
+VERSION = "1.7.57"
 
 
 def now() -> str:
@@ -110,13 +110,14 @@ def read_json(path: Path, default: Any = None) -> Any:
 def atomic_write(path: Path, data: str | bytes, mode: int | None = None) -> None:
     """Replace a file in one step. A link is followed and the file it points
     at is replaced (a dotfile stays linked); an existing file keeps its
-    permissions unless mode says otherwise, a new one gets 0644."""
+    permissions unless mode says otherwise, and a new one is owner-only
+    (settings can name private hosts and addresses)."""
     target = Path(os.path.realpath(path))
     if mode is None:
         try:
             mode = target.stat().st_mode & 0o7777
         except OSError:
-            mode = 0o644
+            mode = 0o600
     target.parent.mkdir(parents=True, exist_ok=True)
     if isinstance(data, str):
         data = data.encode("utf-8")
