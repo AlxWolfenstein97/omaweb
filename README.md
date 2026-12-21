@@ -352,7 +352,9 @@ settings at your theme. The details:
    its hue (blues and purples the accent, as Catppuccin's styles put links),
    and a colored background or border keeps Dark Reader's lightness with the
    theme's hue. If a Dark Reader update renames those functions, the engine
-   ships unpatched and `omaweb doctor` says so.
+   ships unpatched and `omaweb doctor` says so. A weekly GitHub job tries
+   every patch on the newest Dark Reader (`tests/darkreader_newest.py`), so
+   a moved spot shows up there first.
 
    A few smaller patches ride with it, each hooked into a line or two of
    Dark Reader and dropped on its own if an update changes them:

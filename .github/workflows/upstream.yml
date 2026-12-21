@@ -1,0 +1,21 @@
+name: upstream
+
+# Weekly: does every OmaWeb patch still fit the newest Dark Reader? OmaWeb patches
+# whatever npm calls latest, so a moved spot would quietly drop a fix.
+# A change fails the run, so it shows up here and in GitHub's mail.
+# Then: adjust the anchor in lib/omaweb/reader.py, run check.sh, look at a few
+# pages, bump the version.
+on:
+  schedule:
+    - cron: "23 18 * * 2"   # Tuesdays 10 AM Pacific (11 AM in summer)
+  workflow_dispatch:
+
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Newest Dark Reader
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tests/darkreader_newest.py
