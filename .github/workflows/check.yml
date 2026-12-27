@@ -31,3 +31,7 @@ jobs:
           useradd -m tester
           chown -R tester "$GITHUB_WORKSPACE"
           su tester -c "export OMARCHY_PATH=/usr/share/omarchy PATH=/usr/share/omarchy/bin:\$PATH; npm install --silent --prefix /home/tester/.local/share/omaweb/less less@4 >/dev/null; bash '$GITHUB_WORKSPACE/check.sh'"
+      - name: Extension upgrade in a real Chromium
+        # Root, /etc and /usr/local in this throwaway container only; the
+        # script refuses to run anywhere else.
+        run: bash "$GITHUB_WORKSPACE/tests/extension-upgrade-e2e.sh"

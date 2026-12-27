@@ -429,7 +429,7 @@ settings at your theme. The details:
    variables, so a second visit skips the reader without waiting.
 
 The extension is packed and signed on your machine with a key that never
-leaves it (`~/.local/share/omaweb/webext/key.pem`, mode 0600), so its id is
+leaves it (`~/.local/share/omaweb/webext/system-key.pem`, mode 0600), so its id is
 per-machine. The policy is machine-wide, so what it points at is too: the
 packed extension and its `updates.xml` are copied root-owned into
 `/usr/local/share/omaweb` with `sudo`, and nothing in your home can change
@@ -437,6 +437,11 @@ what the browsers load. The browser installs the extension on its next
 start. Only an OmaWeb update makes a new build (Dark Reader is pinned); it
 waits until `omaweb browser install` copies it over, and a notification
 offers a terminal for that. The browser takes it on its next start.
+
+Browsers update an extension from the address inside the installed copy, and
+before 1.7.58 that address was in your home. So 1.7.59 has a new key and id:
+when `omaweb browser install` writes the policy, browsers remove the old
+extension from every profile and install the new one from the system copy.
 
 ### What it writes
 

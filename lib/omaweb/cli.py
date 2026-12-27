@@ -582,6 +582,9 @@ def cmd_browser(args: argparse.Namespace) -> int:
         hosts = webext.install_hosts(browsers)
         policy = [] if args.no_policy else webext.install_policy(
             browsers, interactive=sys.stdin.isatty())
+        # The old extension is out of every policy now: the host stops
+        # answering it.
+        hosts += [h for h in webext.install_hosts(browsers) if h not in hosts]
         if args.json:
             _print_json({"build": built, "hosts": hosts, "policy": policy})
             return 0

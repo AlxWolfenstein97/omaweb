@@ -861,6 +861,31 @@ check(calls and calls[0][:2] == ["install", "-d"], "system copy is made with ins
 from omaweb import reader as _r
 check(_r.REGISTRY_URL.endswith("/darkreader/" + _r.PINNED_VERSION) and _r.PINNED_INTEGRITY.startswith("sha512-"),
       "Dark Reader is pinned by version and hash")
+# An upgrade from before 1.7.59: a new id, the old extension answered only
+# until the policy and system copy are in place.
+import subprocess, tempfile
+old = webext.old_key_path()
+subprocess.run(["openssl", "genrsa", "-out", str(old), "2048"], check=True, capture_output=True)
+old_id = webext.old_extension_id()
+check(old_id and old_id != ext, "an upgrade gets a new extension id")
+check(old_id not in webext.policy_json(), "the policy never names the old id")
+both = json.loads(open(webext.install_hosts(["chrome"])[0]).read())["allowed_origins"]
+check(both == [f"chrome-extension://{ext}/", f"chrome-extension://{old_id}/"],
+      "host answers both ids until the policy is written")
+saved = dict(webext.POLICY_DIRS)
+a, b = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+webext.POLICY_DIRS.clear(); webext.POLICY_DIRS.update(chrome=a, chromium=b)
+(a / webext.POLICY_FILE).write_text(webext.policy_json())
+(b / webext.POLICY_FILE).write_text("{}")
+webext.stage_state = lambda: "current"
+check(not webext.retire_old_key() and old.exists(), "old key stays while a policy is stale")
+(b / webext.POLICY_FILE).write_text(webext.policy_json())
+webext.stage_state = lambda: "outdated"
+check(not webext.retire_old_key() and old.exists(), "old key stays until the system copy is current")
+webext.stage_state = lambda: "current"
+check(webext.retire_old_key() and not old.exists(), "old key goes once every policy names the new id")
+webext.POLICY_DIRS.clear(); webext.POLICY_DIRS.update(saved)
+webext.remove_hosts()
 written = webext.install_hosts(["chrome", "chromium"])
 check(len(written) == 2, "host registered for chrome and chromium")
 host = json.loads(open(written[0]).read())

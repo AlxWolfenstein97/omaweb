@@ -13,6 +13,11 @@ This follows how Omarchy ships its own browser extensions:
     account can't change the extension other profiles or accounts load; a
     new build (only an OmaWeb update makes one: Dark Reader is pinned) waits
     there until it's installed the same way.
+  - A browser updates an extension from the address inside the installed copy,
+    not the one in the policy. Before 1.7.58 that address was in the home, so
+    since 1.7.59 the extension has a new key, and with it a new id: once the
+    policy names the new id, browsers drop the old extension and install this
+    one from the system copy. The old key goes when no policy needs it.
   - A native messaging host manifest per browser lets the extension talk to
     bin/omaweb-host, which serves the compiled CSS.
 
@@ -65,6 +70,11 @@ def root() -> Path:
 
 
 def key_path() -> Path:
+    return root() / "system-key.pem"
+
+
+def old_key_path() -> Path:
+    """The key up to 1.7.58: its extension may update from the home."""
     return root() / "key.pem"
 
 
@@ -104,19 +114,32 @@ def ensure_key() -> Path:
     return key
 
 
-def public_der() -> bytes:
+def _public_der(key: Path) -> bytes:
     out = subprocess.run(
-        ["openssl", "rsa", "-in", str(ensure_key()), "-pubout", "-outform", "DER"],
+        ["openssl", "rsa", "-in", str(key), "-pubout", "-outform", "DER"],
         check=True, capture_output=True, timeout=30,
     )
     return out.stdout
 
 
-def extension_id() -> str | None:
-    if not key_path().exists():
+def public_der() -> bytes:
+    return _public_der(ensure_key())
+
+
+def _id_of(key: Path) -> str | None:
+    if not key.exists():
         return None
-    digest = hashlib.sha256(public_der()).hexdigest()[:32]
+    digest = hashlib.sha256(_public_der(key)).hexdigest()[:32]
     return digest.translate(str.maketrans("0123456789abcdef", "abcdefghijklmnop"))
+
+
+def extension_id() -> str | None:
+    return _id_of(key_path())
+
+
+def old_extension_id() -> str | None:
+    """The id browsers may still run until the policy names the new one."""
+    return _id_of(old_key_path())
 
 
 def _manifest(version: str) -> dict[str, Any]:
@@ -153,7 +176,7 @@ def build() -> dict[str, Any]:
         if license_file.exists():
             files["darkreader.LICENSE"] = license_file.read_bytes()
     fingerprint = hashlib.sha256(
-        util.VERSION.encode() + (source_dir() / "manifest.json").read_bytes()
+        util.VERSION.encode() + public_der() + (source_dir() / "manifest.json").read_bytes()
         + b"".join(k.encode() + v for k, v in sorted(files.items()))).hexdigest()
     stamp = root() / "build.sha256"
     fresh = (stamp.exists() and stamp.read_text().strip() == fingerprint
@@ -291,7 +314,21 @@ def install_policy(browsers: list[str], *, interactive: bool) -> list[dict[str, 
             rows.append({"dir": str(directory), "state": "written" if ok else f"{state} (needs sudo)"})
     finally:
         Path(staged).unlink(missing_ok=True)
+    retire_old_key()
     return rows
+
+
+def retire_old_key() -> bool:
+    """Forget the pre-1.7.59 key once every policy names the new id. Until
+    then the native host still answers the old extension, so sites stay themed
+    while the new one waits for sudo."""
+    if not old_key_path().exists() or stage_state() != "current":
+        return False
+    written = [d for d in dict.fromkeys(POLICY_DIRS.values()) if (d / POLICY_FILE).exists()]
+    if not written or any(policy_state(d) != "current" for d in written):
+        return False
+    old_key_path().unlink()
+    return True
 
 
 def remove_policy(*, interactive: bool) -> list[dict[str, Any]]:
@@ -315,13 +352,13 @@ def host_manifest_paths(browsers: list[str]) -> list[Path]:
 
 
 def install_hosts(browsers: list[str]) -> list[str]:
-    ext = extension_id()
+    ids = [i for i in (extension_id(), old_extension_id()) if i]
     body = json.dumps({
         "name": HOST_NAME,
         "description": "OmaWeb: serves compiled userstyles to the OmaWeb extension",
         "path": str(util.plugin_dir() / "bin" / "omaweb-host"),
         "type": "stdio",
-        "allowed_origins": [f"chrome-extension://{ext}/"],
+        "allowed_origins": [f"chrome-extension://{i}/" for i in ids],
     }, indent=2) + "\n"
     written = []
     for path in host_manifest_paths(browsers):
