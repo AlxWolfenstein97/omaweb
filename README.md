@@ -191,8 +191,9 @@ touched.
   On its own, once a week after `omarchy update`, OmaWeb refreshes
   Catppuccin's site styles, Dark Reader's engine and its fixes, and its own
   site fixes; OmaWeb's code is what `omarchy plugin update` brings.
-  After updating there's nothing to run: the shell reloads its plugins and
-  OmaWeb picks up from there.
+  After updating there's nothing to run: the next theme switch uses the new
+  version, and the rest follows at your next login, where a notification
+  tells you if the browser extension needs your password.
 - **The browser says OmaWeb is "installed by your organization"** and won't
   let you switch it off on the extensions page. That's how Omarchy installs
   its own Chrome extensions too: it's the only way to add an extension that
@@ -211,6 +212,13 @@ touched.
 - **WhatsApp Web gets its Catppuccin style** next to Omarchy's WhatsApp
   Slim: Slim sets the narrow layout and WhatsApp's own dark or light mode,
   the style only colors (checked logged in, chat list and an open chat).
+- **"Process crashed: chrome" right after a theme switch** isn't OmaWeb, and
+  your browser and tabs are fine. On every switch Omarchy starts a second,
+  short-lived browser to tell the running one its new window color, and now
+  and then a helper of that second one dies while closing. It happens without
+  OmaWeb too; Omarchy has it as
+  [issue 17207](https://github.com/omacom/omarchy/issues/17207). The report
+  is about this one if the crashed command line says `--type=zygote`.
 - **Theme switches work offline.** The styles are downloaded once and checked
   for updates at most once a week, after `omarchy update`.
 - **Theme switches are quick.** A switch compiles nothing: which sites each
