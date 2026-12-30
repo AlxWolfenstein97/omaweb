@@ -325,6 +325,10 @@ if shutil.which("node"):
                            capture_output=True, text=True)
     check(again.returncode == 0, "reader: the same theme and fix again leaves it as is ("
           + str(again.stdout.count("ok  ")) + " checks)")
+    limits = subprocess.run(["node", "tests/fetch-limits.mjs", "extension/background.js"],
+                            capture_output=True, text=True)
+    check(limits.returncode == 0, "downloads for recoloring: capped in size, time and number ("
+          + str(limits.stdout.count("ok  ")) + " checks)")
     probe = r"""
 const tryModifyBgColor = (c) => "BG<" + c + ">", tryModifyTextColor = (c) => "TX<" + c + ">";
 const parseColorWithCache = (c) => {

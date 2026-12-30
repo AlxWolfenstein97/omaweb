@@ -200,6 +200,64 @@ function adopt(css) {
   return true;
 }
 
+// A fetch with limits. The page decides what the recoloring reads (its
+// pictures and stylesheets), so a huge, endless or stalled file must cost it
+// that one recolor, never the browser its memory: past 5 MiB, or 15 seconds
+// after it started, a download is cancelled and nothing of it is kept, and
+// only a few run at once. Used by the worker for files from elsewhere, and put
+// over fetch() in the pages' isolated world, where Dark Reader and measure()
+// read the site's own files; the page's fetch() is another one and stays.
+// Injected on its own, so it can use nothing outside itself.
+function limitFetch(limits, install) {
+  if (install && globalThis.__omawebFetchLimited) return true;
+  const {maxBytes = 5 * 1024 * 1024, maxMs = 15000, atOnce = 6, maxWaiting = 400} = limits || {};
+  const plain = globalThis.fetch.bind(globalThis);
+  const waiting = [];
+  let running = 0;
+  const read = async (url, options) => {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), maxMs);
+    try {
+      const res = await plain(url, {...options, signal: stop.signal});
+      if (!res.body) return res;
+      if (+res.headers.get("content-length") > maxBytes) throw new Error("too big: " + url);
+      const reader = res.body.getReader(), chunks = [];
+      let size = 0;
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > maxBytes) throw new Error("too big: " + url);
+        chunks.push(value);
+      }
+      const whole = new Response(new Blob(chunks), {status: res.status, statusText: res.statusText, headers: res.headers});
+      // A made Response has neither, and Dark Reader asks for both.
+      Object.defineProperty(whole, "url", {value: res.url});
+      Object.defineProperty(whole, "redirected", {value: res.redirected});
+      return whole;
+    } finally {
+      clearTimeout(timer);
+      stop.abort(); // ends a download given up on; a finished one is past it
+    }
+  };
+  const next = () => {
+    while (running < atOnce && waiting.length) {
+      const {url, options, resolve, reject} = waiting.shift();
+      running++;
+      read(url, options).then(resolve, reject).finally(() => { running--; next(); });
+    }
+  };
+  const limited = (url, options) => new Promise((resolve, reject) => {
+    if (waiting.length >= maxWaiting) return reject(new Error("too many fetches"));
+    waiting.push({url, options, resolve, reject});
+    next();
+  });
+  if (!install) return limited;
+  globalThis.fetch = limited;
+  globalThis.__omawebFetchLimited = true;
+  return true;
+}
+
 // Runs in the page's isolated world, next to darkreader.js. Dark Reader
 // fetches cross-origin stylesheets and images to read them; the page itself
 // may not, so those requests go through this worker, which may.
@@ -1177,6 +1235,8 @@ async function paintReader(target, wanted, before) {
     await chrome.scripting.executeScript({target, files: ["darkreader.js"], injectImmediately: true});
   }
   await chrome.scripting.executeScript(
+    {target, func: limitFetch, args: [{}, true], injectImmediately: true});
+  await chrome.scripting.executeScript(
     {target, func: readerOn, args: [readerTheme, wanted.fix], injectImmediately: true});
   if (wanted.canvas || (before && before.canvas)) {
     await paintCanvas(target, wanted.canvas && readerTheme ? readerTheme.omawebRoles || null : null).catch(() => {});
@@ -1291,12 +1351,50 @@ chrome.webNavigation.onHistoryStateUpdated.addListener(({tabId, frameId, url}) =
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   for (const key of [...injected.keys()]) if (key.startsWith(tabId + ":")) injected.delete(key);
+  fetchQueue.drop(tabId);
 });
 
 // Dark Reader's fetches from pages (see readerOn). Only this extension's own
 // scripts can send messages here; pages cannot.
-function toBase64(buffer) {
-  const bytes = new Uint8Array(buffer);
+// The worker's share of the limits (limitFetch has the rest): so many at once
+// for one tab, so many for all, and a queue that ends.
+const FETCH_LIMITS = {perTab: 6, total: 18, waiting: 400};
+const workerFetch = limitFetch({atOnce: FETCH_LIMITS.total}, false);
+const fetchQueue = {
+  waiting: [],
+  running: new Map(), // tab id -> how many of its fetches run now
+  total: 0,
+  add(tab, job) {
+    return new Promise((resolve, reject) => {
+      if (this.waiting.filter((x) => x.tab === tab).length >= FETCH_LIMITS.waiting) return reject(new Error("too many fetches"));
+      this.waiting.push({tab, job, resolve, reject});
+      this.next();
+    });
+  },
+  next() {
+    while (this.total < FETCH_LIMITS.total) {
+      const i = this.waiting.findIndex((x) => (this.running.get(x.tab) || 0) < FETCH_LIMITS.perTab);
+      if (i < 0) return;
+      const {tab, job, resolve, reject} = this.waiting.splice(i, 1)[0];
+      this.total++;
+      this.running.set(tab, (this.running.get(tab) || 0) + 1);
+      job().then(resolve, reject).finally(() => {
+        this.total--;
+        const left = this.running.get(tab) - 1;
+        if (left) this.running.set(tab, left); else this.running.delete(tab);
+        this.next();
+      });
+    }
+  },
+  // A closed tab's waiting fetches are for nobody.
+  drop(tab) {
+    const gone = this.waiting.filter((x) => x.tab === tab);
+    this.waiting = this.waiting.filter((x) => x.tab !== tab);
+    for (const x of gone) x.reject(new Error("tab closed"));
+  },
+};
+
+function toBase64(bytes) {
   let out = "";
   for (let i = 0; i < bytes.length; i += 0x8000) {
     out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
@@ -1321,13 +1419,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     sendResponse({ok: false});
     return false;
   }
-  fetch(msg.url, {credentials: "omit", cache: "force-cache"})
-    .then(async (res) => {
-      if (!res.ok) return sendResponse({ok: false});
-      const type = res.headers.get("content-type") || "";
-      sendResponse({ok: true, type, body: toBase64(await res.arrayBuffer())});
-    })
-    .catch(() => sendResponse({ok: false}));
+  fetchQueue.add(sender.tab ? sender.tab.id : -1, async () => {
+    const res = await workerFetch(msg.url, {credentials: "omit", cache: "force-cache"});
+    if (!res.ok) return {ok: false};
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return {ok: true, type: res.headers.get("content-type") || "", body: toBase64(bytes)};
+  }).then(sendResponse, () => sendResponse({ok: false}));
   return true;
 });
 

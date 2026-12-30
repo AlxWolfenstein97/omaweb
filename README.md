@@ -542,6 +542,10 @@ and checks that every filter paints the color it was made for.
   which fetches only `http`, `https` and `data` addresses, without cookies,
   and hands back the bytes. Only OmaWeb's own scripts can ask it; pages
   can't.
+  Every download for recoloring, the site's own files included, is counted
+  as it arrives and cancelled past 5 MiB or after 15 seconds, with nothing
+  of it kept, and only a few run at once: six for a tab, 18 for all tabs
+  together in the worker, and six in each page.
 - **The engine is checked.** The npm download must match npm's published
   sha512 integrity value, or it's thrown away and the last good copy stays.
 - **Fixes can only recolor.** OmaWeb checks every fix before it keeps it and
