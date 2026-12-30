@@ -1002,7 +1002,7 @@ function remapPage(roles, min, extra) {
 
 // Runs in the page once a style is in: after the page has loaded and settled,
 // is most of its background on the theme? If not, tell the worker.
-function checkStyle(roleColors, twinColors = []) {
+function checkStyle(roleColors, twinColors = [], baseColor = "") {
   if (globalThis.__omawebStyleCheck) return true;
   globalThis.__omawebStyleCheck = true;
   const run = () => setTimeout(() => {
@@ -1038,7 +1038,11 @@ function checkStyle(roleColors, twinColors = []) {
     // Styles mix their own shades from the roles: a loose match is fine.
     // Pure white is never a Catppuccin color, though (Latte's base is off-
     // white), so a page left white counts as off the theme in light themes too.
-    const white = (c) => c.r >= 250 && c.g >= 250 && c.b >= 250;
+    // Unless the theme's own background is white (Omarchy's White and Lupine):
+    // there white is the theme, and every styled page failed this check.
+    const isWhite = (c) => c.r >= 250 && c.g >= 250 && c.b >= 250;
+    const base = baseColor ? rgba(baseColor) : null;
+    const white = (c) => isWhite(c) && !(base && isWhite(base));
     // The made-up twin (a fix painting a site set to the other mode) only
     // counts when exact: fixes paint it as is, and loosely it would pass any
     // plain page of that mode (Google's #f0f4f9 sits by a light twin's base).
@@ -1252,7 +1256,8 @@ function styleCheck(target) {
   const roleColors = colors(/--omaweb-[a-z0-9]+:(#[0-9a-fA-F]{3,8})/g);
   const twinColors = colors(/--omaweb-(?:light|dark)-[a-z0-9]+:(#[0-9a-fA-F]{3,8})/g)
     .filter((c) => !roleColors.includes(c));
-  return chrome.scripting.executeScript({target, func: checkStyle, args: [roleColors, twinColors], injectImmediately: true});
+  const [base = ""] = colors(/--omaweb-base:(#[0-9a-fA-F]{3,8})/g);
+  return chrome.scripting.executeScript({target, func: checkStyle, args: [roleColors, twinColors, base], injectImmediately: true});
 }
 
 // A port is a whole theme built for its app, not a style that might be for

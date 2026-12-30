@@ -329,6 +329,8 @@ if shutil.which("node"):
                             capture_output=True, text=True)
     check(limits.returncode == 0, "downloads for recoloring: capped in size, time and number ("
           + str(limits.stdout.count("ok  ")) + " checks)")
+    styled = subprocess.run(["node", "tests/style-check.mjs"], capture_output=True, text=True)
+    check(styled.returncode == 0, "style check: a white page is on the theme only when the theme's base is white")
     probe = r"""
 const tryModifyBgColor = (c) => "BG<" + c + ">", tryModifyTextColor = (c) => "TX<" + c + ">";
 const parseColorWithCache = (c) => {
