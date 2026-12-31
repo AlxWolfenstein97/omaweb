@@ -662,6 +662,17 @@ assert "github" in take["disabledStyles"], take
 assert cfg["overrides"]["github"] is False, cfg
 assert take["unthemed"] == [], take
 PY
+mkdir -p "$drdir"
+off=$("$bin" darkreader take github.com 2>&1 || true)
+rm -rf "$drdir"
+on=$("$bin" darkreader take github.com 2>&1 || true)
+if [[ $off == *"reader is off (the Dark Reader extension is installed)"* && $off == *"omaweb darkreader restore github.com"* \
+      && $off != *"now paints"* && $on == *"now paints github.com"* ]]; then
+  ok "darkreader take says when the reader is off"
+else
+  bad "darkreader take claims a reader that is off"
+  printf '%s\n--\n%s\n' "$off" "$on"
+fi
 if "$bin" match --all https://github.com | grep -q 'github.*(disabled)'; then
   ok "match --all finds the disabled style"
 else

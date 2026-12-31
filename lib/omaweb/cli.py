@@ -453,7 +453,12 @@ def cmd_darkreader(args: argparse.Namespace) -> int:
     for style_id, count in broad:
         print(f"omaweb: note: {style_id} also covers {count - 1} other site pattern(s)")
     if action == "take":
-        print(f"omaweb: OmaWeb's reader now paints {pattern}")
+        if reader.engines(cfg)["reader"]:
+            print(f"omaweb: OmaWeb's reader now paints {pattern}")
+        else:
+            why = " (the Dark Reader extension is installed)" if reader.dark_reader_installed() else ""
+            print(f"omaweb: OmaWeb's reader is off{why}, so OmaWeb no longer paints {pattern}")
+            print(f"omaweb: turn it on: omaweb engine reader on    undo: omaweb darkreader restore {pattern}")
     else:
         print(f"omaweb: {pattern} stays unthemed; neither engine paints it")
     _tell_reader()
