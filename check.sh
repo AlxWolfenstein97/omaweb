@@ -416,7 +416,9 @@ want("fill marks the element", self(rule(".primary_vX6Hs", "#0cac0d")), "--darkr
 want("other solid bg clears the mark", self(rule(".menu", "#ffffff")), "--darkreader-omaweb-onfill-self=initial");
 want("gray button clears the mark", self(rule(".btn", "#4e5058")), "--darkreader-omaweb-onfill-self=initial");
 want("see-through bg leaves the mark", self(rule(".btn", "")), "");
-want("var bg left to the twins", self(rule(".btn", "var(--x)")), "");
+want("var fill marks with its twin", self(rule(".btn", "var(--x)")), "--darkreader-omaweb-onfill-self=var(--darkreader-omaweb-onfill--x)");
+want("var bg not a button leaves the mark", self(rule(".menu", "var(--x)")), "");
+want("mixed var bg leaves the mark", self(rule(".btn", "linear-gradient(var(--x), var(--y))")), "");
 const decl = (v) => { const d = []; __omawebFillTwins("--x", v, theme, d); return d.map((e) => e.property + "=" + e.value).join(" "); };
 want("twins of a color", decl("#5865f2"), "--darkreader-omaweb-fill--x=#cba6f7 --darkreader-omaweb-onfill--x=#1e1e2e");
 want("twins follow a variable", decl("var(--brand-500)"), "--darkreader-omaweb-fill--x=var(--darkreader-omaweb-fill--brand-500) --darkreader-omaweb-onfill--x=var(--darkreader-omaweb-onfill--brand-500)");

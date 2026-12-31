@@ -779,7 +779,20 @@ FILL_HELPER = r"""
     function __omawebOnFillSelf(rule, theme, decs) {
         if (!theme || !theme.omawebRoles || !rule || !rule.style) return;
         const bg = rule.style.getPropertyValue("background-color") || rule.style.getPropertyValue("background");
-        if (!bg || bg.includes("var(")) return;
+        if (!bg) return;
+        const name = __omawebIsButton(rule) && __omawebSingleVar(bg);
+        if (name) {
+            // A fill named by a variable: its on-fill twin is the mark, and
+            // no twin (a gray) is no mark. For the button's other rules, a
+            // :hover that sets the text again and not the fill.
+            const mark = "--darkreader-omaweb-onfill-self";
+            decs.push({property: mark, important: false, sourceValue: bg, value: () => ({
+                declarations: [{property: mark, value: `var(--darkreader-omaweb-onfill${name})`}],
+                onTypeChange: {addListener() {}, removeListeners() {}},
+            })});
+            return;
+        }
+        if (bg.includes("var(")) return;
         let rgb = null;
         try { rgb = parseColorWithCache(bg.trim()); } catch (e) { return; }
         if (!rgb || (rgb.a != null && rgb.a < 0.6)) return;
