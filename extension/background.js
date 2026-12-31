@@ -546,16 +546,33 @@ function readerOn(theme, fix) {
         // Words on it: an element above it with text of its own, or a box
         // above it that holds text and fits on the picture (the points can
         // fall between a headline's lines: dell.com). A fixed layer (a
-        // dialog over the whole page) doesn't count.
+        // dialog over the whole page) doesn't count, and neither do words in
+        // a box with a solid background of its own: they don't sit on the
+        // picture (Discord's login card).
         const judged = new Set();
+        const carded = (el) => {
+          for (let e = el; e && !e.contains(img); e = e.parentElement) {
+            const c = rgba(getComputedStyle(e).backgroundColor);
+            if (c && c[3] >= 0.9) return true;
+          }
+          return false;
+        };
+        const bareWords = (el) => {
+          const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let n = walk.nextNode(), i = 0; n && i < 400; n = walk.nextNode(), i++) {
+            const p = n.parentElement;
+            if (n.textContent.trim() && p.innerText && p.getClientRects().length && !carded(p)) return true;
+          }
+          return false;
+        };
         const onIt = (el) => {
           if (judged.has(el)) return false;
           judged.add(el);
           if (el.contains(img)) return false;
-          if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return true;
+          if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return !carded(el);
           const r = el.getBoundingClientRect();
           return r.width <= box.width * 1.05 && r.height <= box.height * 1.05
-            && getComputedStyle(el).position !== "fixed" && !!(el.innerText || "").trim();
+            && getComputedStyle(el).position !== "fixed" && !!(el.innerText || "").trim() && bareWords(el);
         };
         for (const fy of [0.25, 0.5, 0.75]) {
           for (const fx of [0.25, 0.5, 0.75]) {
